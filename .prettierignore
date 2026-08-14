@@ -1,0 +1,7 @@
+.next
+node_modules
+data
+backups
+pnpm-lock.yaml
+drizzle/meta
+*.tsbuildinfo

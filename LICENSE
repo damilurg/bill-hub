@@ -1,0 +1,41 @@
+MIT License
+
+Copyright (c) 2026 damilurg
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+DISCLAIMER / NOTICE REGARDING THIRD-PARTY UTILITY PROVIDERS:
+
+This project is an independent, unofficial open-source personal utility
+tracker and is NOT affiliated with, endorsed by, sponsored by, or officially
+connected with any municipal or commercial utility provider, including but not
+limited to Bishkekvodokanal, Bishkekteploset, Gazprom Kyrgyzstan, OJSC NESK,
+Moy Dom / Bishkek City Hall, or any ISP mentioned in the documentation. All
+trademarks, service names, and logos are the property of their respective
+owners.
+
+All provider integrations strictly rely on publicly observable web forms and
+standard browser-level HTTP communication exposed by public subscriber portals.
+No proprietary, leaked, confidential, or undocumented private credentials are
+used, and no authentication gates, access controls, or CAPTCHAs are bypassed.
+
+Users are solely responsible for verifying submitted readings on official
+provider portals and complying with each provider's terms of service.
