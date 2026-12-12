@@ -19,6 +19,7 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
     "backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "test:smoke": "node scripts/http-smoke.mjs",
+    "lint:docker": "eslint Dockerfile",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -31,11 +32,13 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@eslint/docker": "^0.2.0",
     "@types/node": "^24.19.5",
-    "@types/pg": "^8.20.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "drizzle-kit": "0.31.10",
+    "eslint": "^10.17.0",
     "prettier": "3.6.2",
     "typescript": "5.9.3"
   }

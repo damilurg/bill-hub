@@ -1,0 +1,92 @@
+name: Test and Docker
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: billhub
+          POSTGRES_PASSWORD: ci-disposable-pg-password
+          POSTGRES_DB: billhub_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U billhub -d billhub_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      SMOKE_URL: http://127.0.0.1:3123
+      SMOKE_PASSWORD: ci-only-disposable-test-password
+      TEST_DATABASE_URL: postgres://billhub:ci-disposable-pg-password@127.0.0.1:5432/billhub_test?sslmode=disable
+      DATABASE_URL: postgres://billhub:ci-disposable-pg-password@127.0.0.1:5432/billhub_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - run: pnpm install --frozen-lockfile
+      - run: go mod download
+      - run: pnpm format:check
+      - run: pnpm lint:docker
+      - run: pnpm test
+      - run: pnpm typecheck
+      - name: Build production container
+        run: docker build --pull -t bill-hub:ci .
+      - name: Start PostgreSQL and Bill Hub containers
+        run: |
+          docker network create bill-hub-ci-net
+          docker volume create bill-hub-ci-pg
+          docker run -d --name bill-hub-ci-db --network bill-hub-ci-net \
+            -e POSTGRES_USER=billhub \
+            -e POSTGRES_PASSWORD=ci-disposable-pg-password \
+            -e POSTGRES_DB=billhub \
+            --mount source=bill-hub-ci-pg,target=/var/lib/postgresql \
+            postgres:18-alpine
+          for i in $(seq 1 20); do
+            if docker exec bill-hub-ci-db pg_isready -U billhub -d billhub >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          DATABASE_URL="postgres://billhub:ci-disposable-pg-password@bill-hub-ci-db:5432/billhub?sslmode=disable" node scripts/ci-env.mjs
+          docker run -d --name bill-hub-ci --network bill-hub-ci-net --init \
+            --env-file .env.ci --read-only \
+            --tmpfs /tmp --tmpfs /app/.next/cache:uid=1000,gid=1000 --tmpfs /app/backups:uid=1000,gid=1000 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -p 127.0.0.1:3123:3000 bill-hub:ci
+      - name: HTTP integration tests
+        run: node scripts/http-smoke.mjs write
+      - name: Restart, preserve data, create consistent backup
+        run: |
+          docker restart bill-hub-ci
+          node scripts/http-smoke.mjs verify
+          docker exec bill-hub-ci node scripts/backup.mjs /app/backups/ci.json
+          docker exec bill-hub-ci node --input-type=module -e "import {readFileSync} from 'node:fs'; const d=JSON.parse(readFileSync('/app/backups/ci.json','utf8')); if(d.tables.utility_readings.length!==1) process.exit(1);"
+      - name: Container diagnostics
+        if: failure()
+        run: |
+          docker logs bill-hub-ci || true
+          docker logs bill-hub-ci-db || true
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f bill-hub-ci bill-hub-ci-db || true
+          docker volume rm bill-hub-ci-pg || true
+          docker network rm bill-hub-ci-net || true
