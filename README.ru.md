@@ -1,0 +1,79 @@
+# Bill Hub
+
+**[English](README.md)** · **[Русский](README.ru.md)**  
+[Быстрый запуск](#быстрый-запуск) · [Демо](#демо-режим) · [Развёртывание](docs/ru/DEPLOYMENT.md) · [Архитектура и API](docs/ru/DEVELOPMENT.md) · [Поставщики](docs/ru/PROVIDERS.md) · [Лицензия MIT](LICENSE)
+
+Личный self-hosted кабинет для учёта и передачи показаний коммунальных счётчиков (холодная/горячая вода, газ, свет) и архива квитанций в Бишкеке.
+
+| Слой              | Стек                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| Фронтенд и сборка | Next.js 16.5 (Turbopack), React 19.3, TypeScript 7, Node.js 24 LTS, pnpm 10                            |
+| API и Proxy       | Нативные Go-роуты (`app/api/**/route.go`) и Go Proxy ([proxy.go](proxy.go)), Go 1.26 (`CGO_ENABLED=0`) |
+| База данных       | PostgreSQL 18 (`pgx/v5` в Go, `pg` + Drizzle ORM в Node-скриптах)                                      |
+| Инфраструктура    | Multi-stage [Dockerfile](Dockerfile) (`@eslint/docker`), [compose.yaml](compose.yaml), GitHub Actions  |
+
+## Зачем здесь Go в Next.js и PostgreSQL
+
+Идейно Bill Hub — пет-проект, чтобы на реальной задаче пощупать **нативные Go-роуты и Go Proxy в Next.js 16.5 (`route.go` / `proxy.go`)**, **TypeScript 7** и межрантаймовую коммуникацию **Node ↔ Go** поверх общего **PostgreSQL 18**. Примеры из кода: [docs/ru/DEVELOPMENT.md](docs/ru/DEVELOPMENT.md#зачем-здесь-go-в-nextjs-и-postgresql).
+
+## Возможности
+
+- Лицевые счета, показания по месяцам, история, JSON-экспорт и встроенный демо-режим.
+- Строгая валидация чисел, сохранение ведущих нулей, автоматическая подстановка прошлых подтверждённых показаний.
+- Нативный Go proxy и 11 Go-роутов: проверка `Origin`, `HttpOnly; SameSite=Strict` cookie, `scrypt-v1`, атомарная защита от двойной отправки в PostgreSQL.
+- Архив квитанций, генерация SVG / печатных A4 счетов и оплаченных чеков, сверка открытых каналов.
+
+Показания вводятся вручную; периоды и окна приёма считаются в `Asia/Bishkek`.
+
+## Демо-режим
+
+Кнопка **«Открыть пример»** на главной странице загружает вымышленные данные (`Foo Bar`, `ул. Foo, д. 1, кв. 2`, историю за прошлый месяц и тестовые квитанции). Записи в БД и запросы поставщикам в демо-режиме отключены.
+
+## Быстрый запуск
+
+Нужны Git и Docker (`docker compose`).
+
+```bash
+git clone https://github.com/damilurg/bill-hub.git
+cd bill-hub
+
+# Создаёт .env с паролями приложения и PostgreSQL (пароль выводится один раз)
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work node:24-bookworm-slim \
+  node scripts/setup.mjs --url http://localhost:3000
+
+docker compose up -d --build
+```
+
+Откройте [http://localhost:3000](http://localhost:3000) и войдите под логином `admin`.
+
+Живая отправка выключена по умолчанию (`LIVE_SUBMISSIONS_ENABLED=false`). После настройки счетов установите `LIVE_SUBMISSIONS_ENABLED=true` в `.env` и выполните `docker compose up -d`. Каждая отправка требует явного подтверждения в интерфейсе.
+
+## Локальная разработка
+
+Нужны Node.js 24 LTS, pnpm 10, Go 1.26+ и PostgreSQL (`DATABASE_URL` в `.env`).
+
+```bash
+pnpm install --frozen-lockfile
+go mod download
+node scripts/setup.mjs --url http://localhost:3000 --db-host localhost
+pnpm dev
+```
+
+Проверки:
+
+```bash
+pnpm format:check && pnpm lint:docker && pnpm typecheck && pnpm test && pnpm build
+```
+
+## Документация
+
+- [Развёртывание и обслуживание](docs/ru/DEPLOYMENT.md) ([EN](docs/DEPLOYMENT.md)) — Docker Compose, Nginx/HTTPS ([nginx.conf.example](docs/nginx.conf.example)), бэкапы, обновление, сброс пароля.
+- [Архитектура и HTTP API](docs/ru/DEVELOPMENT.md) ([EN](docs/DEVELOPMENT.md)) — Go-роуты, `proxy.go`, состояния отправки, тесты, миграции.
+- [Поставщики и открытые источники](docs/ru/PROVIDERS.md) ([EN](docs/PROVIDERS.md)) — публичные веб-контракты и ограничения.
+
+## Лицензия и правовая оговорка
+
+- **Лицензия MIT ([LICENSE](LICENSE)):** предоставляется **«КАК ЕСТЬ» (AS IS)**, без гарантий и ответственности автора.
+- **Нет аффилированности:** независимый open-source проект, не связанный с Бишкекводоканалом, Бишкектеплосетью, Газпром Кыргызстан, ОАО «НЭСК», Мэрией г. Бишкек / «Мой дом» или интернет-провайдерами. Все товарные знаки принадлежат их правообладателям.
+- **Только открытые данные:** используются исключительно публичные веб-формы и стандартный HTTP-обмен, видимый любому абоненту в браузере. Закрытых API, секретных ключей, обхода авторизации или CAPTCHA в проекте нет.
+- **Ответственность пользователя:** отправки инициируются и подтверждаются вручную; сверяйте показания на официальных сайтах поставщиков.

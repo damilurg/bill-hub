@@ -1,0 +1,79 @@
+# Bill Hub
+
+**[English](README.md)** · **[Русский](README.ru.md)**  
+[Quick Start](#quick-start) · [Demo](#demo-mode) · [Deployment](docs/DEPLOYMENT.md) · [Architecture & API](docs/DEVELOPMENT.md) · [Providers](docs/PROVIDERS.md) · [MIT License](LICENSE)
+
+Self-hosted personal dashboard for tracking and submitting utility meter readings (cold/hot water, gas, electricity) and storing receipts in Bishkek.
+
+| Layer            | Stack                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| Frontend & Build | Next.js 16.5 (Turbopack), React 19.3, TypeScript 7, Node.js 24 LTS, pnpm 10                                   |
+| API & Proxy      | Native Go Route Handlers (`app/api/**/route.go`) & Go Proxy ([proxy.go](proxy.go)), Go 1.26 (`CGO_ENABLED=0`) |
+| Database         | PostgreSQL 18 (`pgx/v5` in Go, `pg` + Drizzle ORM in Node scripts)                                            |
+| Packaging        | Multi-stage [Dockerfile](Dockerfile) (`@eslint/docker`), [compose.yaml](compose.yaml), GitHub Actions         |
+
+## Why Go in Next.js + PostgreSQL
+
+Bill Hub is intentionally built as a hands-on pet project to explore **Next.js 16.5 native Go routes (`route.go` / `proxy.go`)**, **TypeScript 7**, and **Node ↔ Go communication** over a shared **PostgreSQL 18** database. Concrete examples from the codebase: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#why-go-in-nextjs--postgresql).
+
+## Features
+
+- Utility accounts, monthly meter readings, history, JSON export, and built-in demo mode.
+- Strict input validation, preserved leading zeros, automatic previous-reading lookup from the last confirmed month.
+- Native Go proxy & 11 Go API routes: `Origin` checks, `HttpOnly; SameSite=Strict` cookies, `scrypt-v1` auth, atomic PostgreSQL submission claim (prevents double sends).
+- Receipt archive, SVG / printable A4 bill & paid-receipt generator, and public channel check.
+
+Readings are entered manually; periods and provider submission windows use `Asia/Bishkek`.
+
+## Demo Mode
+
+Click **«Открыть пример»** on the home page to load synthetic `foo` / `bar` data (`Foo Bar`, `ул. Foo, д. 1, кв. 2`, previous-month history, sample receipts). No database writes or provider requests are made in demo mode.
+
+## Quick Start
+
+Requires Git and Docker (`docker compose`).
+
+```bash
+git clone https://github.com/damilurg/bill-hub.git
+cd bill-hub
+
+# Creates .env with app & PostgreSQL credentials (prints admin password once)
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work node:24-bookworm-slim \
+  node scripts/setup.mjs --url http://localhost:3000
+
+docker compose up -d --build
+```
+
+Open [http://localhost:3000](http://localhost:3000) and sign in as `admin`.
+
+Live submissions are disabled by default (`LIVE_SUBMISSIONS_ENABLED=false`). After configuring your accounts, set `LIVE_SUBMISSIONS_ENABLED=true` in `.env` and run `docker compose up -d`. Every submission still requires explicit confirmation in the UI.
+
+## Local Development
+
+Requires Node.js 24 LTS, pnpm 10, Go 1.26+, and PostgreSQL (`DATABASE_URL` in `.env`).
+
+```bash
+pnpm install --frozen-lockfile
+go mod download
+node scripts/setup.mjs --url http://localhost:3000 --db-host localhost
+pnpm dev
+```
+
+Checks:
+
+```bash
+pnpm format:check && pnpm lint:docker && pnpm typecheck && pnpm test && pnpm build
+```
+
+## Documentation
+
+- [Deployment & Operations](docs/DEPLOYMENT.md) ([RU](docs/ru/DEPLOYMENT.md)) — Docker Compose, Nginx/HTTPS ([nginx.conf.example](docs/nginx.conf.example)), backups, upgrades, password reset.
+- [Architecture & HTTP API](docs/DEVELOPMENT.md) ([RU](docs/ru/DEVELOPMENT.md)) — Go routes, `proxy.go`, submission state machine, tests, migrations.
+- [Providers & Public Data Sources](docs/PROVIDERS.md) ([RU](docs/ru/PROVIDERS.md)) — public portal contracts and limitations.
+
+## License & Legal Disclaimer
+
+- **MIT License ([LICENSE](LICENSE)):** provided **AS IS**, without warranty or liability of any kind.
+- **No Affiliation:** unofficial open-source project; not affiliated with or endorsed by Bishkekvodokanal, Bishkekteploset, Gazprom Kyrgyzstan, OJSC NESK, Moy Dom / Bishkek City Hall, or any ISP. All trademarks belong to their respective owners.
+- **Public Sources Only:** adapters use exclusively publicly accessible subscriber web forms and normal browser HTTP communication. No private APIs, leaked secrets, auth bypasses, or CAPTCHA bypasses exist in this codebase.
+- **User Responsibility:** all submissions are user-initiated and explicitly confirmed; verify readings directly on official provider portals.
