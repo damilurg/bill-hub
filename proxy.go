@@ -23,8 +23,6 @@ func isMutating(method string) bool {
 }
 
 func Proxy(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Bill-Hub-Runtime", "next-go-proxy")
 
 	path := r.URL.Path
