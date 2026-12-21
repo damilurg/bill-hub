@@ -23,6 +23,8 @@ func isMutating(method string) bool {
 }
 
 func Proxy(w http.ResponseWriter, r *http.Request) {
+	billhub.EnsureRequestID(w, r)
+	w.Header().Set("Content-Language", billhub.ResolveLocale(r))
 	w.Header().Set("X-Bill-Hub-Runtime", "next-go-proxy")
 
 	path := r.URL.Path

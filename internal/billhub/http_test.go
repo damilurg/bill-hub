@@ -1,6 +1,7 @@
 package billhub
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -162,5 +163,40 @@ func TestDispatchOnceGuarantees(t *testing.T) {
 	}
 	if r, err := DispatchOnce("same", store3, okSend); err != nil || r.Status != "duplicate" || calls3 != 1 {
 		t.Fatalf("expected locked duplicate after finish error, got %+v err=%v calls=%d", r, err, calls3)
+	}
+}
+
+func TestLocaleNegotiationRequestIDAndRFC9457(t *testing.T) {
+	// Accept-Language quality negotiation
+	r1 := httptest.NewRequest(http.MethodGet, "https://app.test/api/health", nil)
+	r1.Header.Set("Accept-Language", "en-US,en;q=0.9,ru;q=0.7")
+	if got := ResolveLocale(r1); got != "en" {
+		t.Fatalf("expected en from Accept-Language, got %q", got)
+	}
+	// Explicit cookie overrides Accept-Language
+	r1.AddCookie(&http.Cookie{Name: LocaleCookieName, Value: "ru"})
+	if got := ResolveLocale(r1); got != "ru" {
+		t.Fatalf("expected ru from cookie override, got %q", got)
+	}
+
+	// RFC 9562 X-Request-Id minted and RFC 9457 Problem Details returned
+	rec := httptest.NewRecorder()
+	WriteError(rec, &ValidationError{Message: "bad field"})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/problem+json") {
+		t.Fatalf("expected RFC 9457 application/problem+json, got %q", ct)
+	}
+	reqID := rec.Header().Get("X-Request-Id")
+	if len(reqID) != 36 {
+		t.Fatalf("expected UUIDv4 X-Request-Id, got %q", reqID)
+	}
+	var problem ProblemDetail
+	if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
+		t.Fatalf("unmarshal problem: %v", err)
+	}
+	if problem.Status != 400 || problem.Detail != "bad field" || problem.Error != "bad field" || problem.RequestID != reqID {
+		t.Fatalf("unexpected problem payload: %+v", problem)
 	}
 }

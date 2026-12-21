@@ -32,6 +32,9 @@ func GET(w http.ResponseWriter, r *http.Request) {
 
 	payload, err := json.MarshalIndent(map[string]any{
 		"format":     1,
+		"standard":   "ISO-8601/ISO-4217",
+		"currency":   "KGS",
+		"timezone":   "Asia/Bishkek",
 		"exportedAt": billhub.Now().UTC().Format(time.RFC3339Nano),
 		"accounts":   accounts,
 		"readings":   readings,
@@ -42,7 +45,9 @@ func GET(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	billhub.EnsureRequestID(w, r)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Language", billhub.ResolveLocale(r))
 	w.Header().Set("Content-Disposition", `attachment; filename="bill-hub-readings.json"`)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

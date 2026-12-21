@@ -25,6 +25,16 @@ func (e *ValidationError) Error() string {
 	return e.Message
 }
 
+// ProblemDetail implements RFC 9457 Problem Details for HTTP APIs while retaining "error" for UI clients.
+type ProblemDetail struct {
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	Status    int    `json:"status"`
+	Detail    string `json:"detail"`
+	Error     string `json:"error"`
+	RequestID string `json:"requestId,omitempty"`
+}
+
 func SameOrigin(r *http.Request) error {
 	cfg, err := GetConfig()
 	if err != nil {
@@ -78,29 +88,44 @@ func ReadJSON(r *http.Request, limit int64, dst any) error {
 }
 
 func WriteJSON(w http.ResponseWriter, status int, data any) {
-	w.Header().Set("Content-Type", "application/json")
+	EnsureRequestID(w, nil)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(data)
 }
 
+func WriteProblem(w http.ResponseWriter, status int, detail string) {
+	reqID := EnsureRequestID(w, nil)
+	title := http.StatusText(status)
+	if title == "" {
+		title = "Error"
+	}
+	w.Header().Set("Content-Type", "application/problem+json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(ProblemDetail{
+		Type:      "about:blank",
+		Title:     title,
+		Status:    status,
+		Detail:    detail,
+		Error:     detail,
+		RequestID: reqID,
+	})
+}
+
 func WriteError(w http.ResponseWriter, err error) {
 	var httpErr *HTTPError
 	if errors.As(err, &httpErr) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.WriteHeader(httpErr.Status)
-		_, _ = w.Write([]byte(httpErr.Message))
+		WriteProblem(w, httpErr.Status, httpErr.Message)
 		return
 	}
 	var valErr *ValidationError
 	if errors.As(err, &valErr) {
-		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": valErr.Message})
+		WriteProblem(w, http.StatusBadRequest, valErr.Message)
 		return
 	}
-	WriteJSON(w, http.StatusInternalServerError, map[string]string{
-		"error": "Операция не завершена. Обновите историю перед повтором.",
-	})
+	WriteProblem(w, http.StatusInternalServerError, "Операция не завершена. Обновите историю перед повтором.")
 }
