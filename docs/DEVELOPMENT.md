@@ -7,15 +7,20 @@
 
 Bill Hub pairs a **Next.js 16.5 (Turbopack) + React 19.3** UI with a native **Go 1.26** backend compiled with `CGO_ENABLED=0` into the standalone bundle and backed by **PostgreSQL 18**.
 
-- [app/dashboard.tsx](../app/dashboard.tsx), [app/login/page.tsx](../app/login/page.tsx), [app/page.tsx](../app/page.tsx) — UI, receipt viewer, `foo` / `bar` demo mode, SSR session check.
-- [proxy.go](../proxy.go) — Next.js 16.5 Go Proxy (`nextjs.org/go/proxy`) matching `/api/:path*`: security headers, anti-spoofing, same-origin CSRF checks, and cookie verification.
-- `app/api/**/route.go` — 11 native Go Route Handlers (`net/http`, `const MaxDuration`).
+- `app/` — thin Next.js App Router entrypoints ([app/page.tsx](../app/page.tsx), [app/login/page.tsx](../app/login/page.tsx), [app/layout.tsx](../app/layout.tsx)) and 11 native Go Route Handlers (`app/api/**/route.go`, `const MaxDuration`).
+- `src/` — frontend structured with **Feature-Sliced Design (FSD)** and linted by [steiger.config.ts](../steiger.config.ts) (`pnpm lint:fsd`):
+  - `src/shared/` — fetch client (`api`), domain models & validation (`lib`), base `Modal` (`ui`).
+  - `src/entities/` — `meter` (`MeterDial`, `EmptyMeterDial`, `effectivePrevious`) and `receipt` (`ReceiptViewModal`, SVG/HTML receipt generator, unified download/print actions).
+  - `src/features/` — `auth`, `account-editor`, `receipt-editor`, `receipt-payment`, `channel-check`, `provider-settings`, `reading-review`.
+  - `src/widgets/` — `dashboard` shell, 4 view panels (`ReadingsView`, `ReceiptsView`, `ConnectionsView`, `HistoryView`), and `foo` / `bar` demo snapshot.
+- [proxy.go](../proxy.go) — Next.js 16.5 Go Proxy (`nextjs.org/go/proxy`) matching `/api/:path*`: anti-spoofing, same-origin CSRF checks, and cookie verification.
 - `internal/billhub/` — shared Go packages:
   - [config.go](../internal/billhub/config.go) — env validation (`APP_URL`, `DATABASE_URL`, auth secrets).
   - [auth.go](../internal/billhub/auth.go) — `scrypt-v1` (compatible with [lib/auth.mjs](../lib/auth.mjs)), HMAC-SHA256 sessions, rate limiter.
+  - [http.go](../internal/billhub/http.go) — request validation, JSON/error helpers with security headers.
   - [db.go](../internal/billhub/db.go) — pure-Go PostgreSQL pool (`github.com/jackc/pgx/v5/stdlib`), atomic SQL claim.
   - [domain.go](../internal/billhub/domain.go) — account/meter/receipt validation, embedded `time/tzdata` (`Asia/Bishkek`).
-  - [adapters.go](../internal/billhub/adapters.go), [mydom.go](../internal/billhub/mydom.go) — public portal adapters & SVG receipts.
+  - [submission.go](../internal/billhub/submission.go), [gas.go](../internal/billhub/gas.go), [water.go](../internal/billhub/water.go), [heat.go](../internal/billhub/heat.go), [mydom.go](../internal/billhub/mydom.go) — single-dispatch guard, public portal adapters & SVG receipts.
 - `db/`, `drizzle/` — Drizzle PostgreSQL schema ([db/schema.ts](../db/schema.ts)), `pg` pool ([db/postgres.mjs](../db/postgres.mjs)), SQL migrations ([drizzle/0000_init.sql](../drizzle/0000_init.sql)).
 
 Single-household model: one fixed `owner` identity verified strictly from the signed session cookie.
@@ -95,6 +100,7 @@ Only `draft`, `blocked`, or `rejected` can atomically transition to `sending` vi
 ```bash
 pnpm format:check   # Prettier
 pnpm lint:docker    # @eslint/docker on Dockerfile
+pnpm lint:fsd       # Steiger Feature-Sliced Design architecture lint
 pnpm typecheck      # TypeScript 7 (tsc --noEmit)
 pnpm test           # Node tests + go test ./...
 pnpm build          # Next.js 16.5 Turbopack + Go standalone

@@ -7,15 +7,20 @@
 
 Bill Hub объединяет UI на **Next.js 16.5 (Turbopack) + React 19.3** и нативный бэкенд на **Go 1.26**, компилируемый с `CGO_ENABLED=0` в standalone-сборку поверх **PostgreSQL 18**.
 
-- [app/dashboard.tsx](../../app/dashboard.tsx), [app/login/page.tsx](../../app/login/page.tsx), [app/page.tsx](../../app/page.tsx) — интерфейс, квитанции, демо-режим `foo` / `bar`, SSR-проверка сессии.
-- [proxy.go](../../proxy.go) — Next.js 16.5 Go Proxy (`nextjs.org/go/proxy`) на `/api/:path*`: защитные заголовки, защита от подмены заголовков, CSRF-проверка `Origin` и валидация cookie.
-- `app/api/**/route.go` — 11 нативных Go Route Handlers (`net/http`, `const MaxDuration`).
+- `app/` — тонкие точки входа Next.js App Router ([app/page.tsx](../../app/page.tsx), [app/login/page.tsx](../../app/login/page.tsx), [app/layout.tsx](../../app/layout.tsx)) и 11 нативных Go Route Handlers (`app/api/**/route.go`, `const MaxDuration`).
+- `src/` — фронтенд по **Feature-Sliced Design (FSD)** с проверкой через [steiger.config.ts](../../steiger.config.ts) (`pnpm lint:fsd`):
+  - `src/shared/` — клиент запросов (`api`), доменные типы и валидация (`lib`), базовая `Modal` (`ui`).
+  - `src/entities/` — `meter` (`MeterDial`, `EmptyMeterDial`, `effectivePrevious`) и `receipt` (`ReceiptViewModal`, генератор SVG/HTML квитанций, общие действия скачивания/печати).
+  - `src/features/` — `auth`, `account-editor`, `receipt-editor`, `receipt-payment`, `channel-check`, `provider-settings`, `reading-review`.
+  - `src/widgets/` — оболочка `dashboard`, 4 экрана (`ReadingsView`, `ReceiptsView`, `ConnectionsView`, `HistoryView`) и демо-набор `foo` / `bar`.
+- [proxy.go](../../proxy.go) — Next.js 16.5 Go Proxy (`nextjs.org/go/proxy`) на `/api/:path*`: защита от подмены заголовков, CSRF-проверка `Origin` и валидация cookie.
 - `internal/billhub/` — общее Go-ядро:
   - [config.go](../../internal/billhub/config.go) — валидация `APP_URL`, `DATABASE_URL` и секретов.
   - [auth.go](../../internal/billhub/auth.go) — `scrypt-v1` (совместим с [lib/auth.mjs](../../lib/auth.mjs)), HMAC-SHA256 сессии, лимит попыток входа.
+  - [http.go](../../internal/billhub/http.go) — чтение/валидация запросов, JSON и ошибки с заголовками безопасности.
   - [db.go](../../internal/billhub/db.go) — пул PostgreSQL (`github.com/jackc/pgx/v5/stdlib`), атомарный SQL-claim.
   - [domain.go](../../internal/billhub/domain.go) — валидация счетов/счётчиков/квитанций, встроенный `time/tzdata` (`Asia/Bishkek`).
-  - [adapters.go](../../internal/billhub/adapters.go), [mydom.go](../../internal/billhub/mydom.go) — адаптеры публичных порталов и генерация SVG.
+  - [submission.go](../../internal/billhub/submission.go), [gas.go](../../internal/billhub/gas.go), [water.go](../../internal/billhub/water.go), [heat.go](../../internal/billhub/heat.go), [mydom.go](../../internal/billhub/mydom.go) — идемпотентность отправки, адаптеры публичных порталов и SVG-квитанции.
 - `db/`, `drizzle/` — схема Drizzle ([db/schema.ts](../../db/schema.ts)), пул `pg` ([db/postgres.mjs](../../db/postgres.mjs)), SQL-миграции ([drizzle/0000_init.sql](../../drizzle/0000_init.sql)).
 
 Модель одного домохозяйства: фиксированный владелец `owner` определяется только подписанной cookie-сессией.
@@ -95,6 +100,7 @@ Bill Hub объединяет UI на **Next.js 16.5 (Turbopack) + React 19.3** 
 ```bash
 pnpm format:check   # Prettier
 pnpm lint:docker    # @eslint/docker на Dockerfile
+pnpm lint:fsd       # Steiger (линтер архитектуры Feature-Sliced Design)
 pnpm typecheck      # TypeScript 7 (tsc --noEmit)
 pnpm test           # Node-тесты + go test ./...
 pnpm build          # Next.js 16.5 Turbopack + Go standalone

@@ -1,0 +1,18 @@
+packages:
+  - '.'
+
+saveExact: true
+enablePrePostScripts: false
+strictDepBuilds: true
+blockExoticSubdeps: true
+minimumReleaseAge: 1440
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  - '@docsearch/core@4.7.1'
+  - '@docsearch/css@4.7.1'
+  - '@docsearch/js@4.7.1'
+  - '@docsearch/react@4.7.1'
+  - '@docsearch/sidepanel-js@4.7.1'
+  - '@docsearch/sidepanel-react@4.7.1'
+onlyBuiltDependencies:
+  - esbuild

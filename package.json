@@ -1,45 +1,76 @@
 {
   "name": "bill-hub",
   "version": "0.1.0",
+  "description": "Self-hosted utility meter readings & receipts dashboard built with Next.js 16.5 Go Routes, React 19.3, TypeScript 7, FSD, and PostgreSQL 18.",
+  "author": "damilurg",
   "license": "MIT",
-  "private": true,
+  "homepage": "https://damilurg.github.io/bill-hub/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/damilurg/bill-hub.git"
+  },
+  "bugs": {
+    "url": "https://github.com/damilurg/bill-hub/issues"
+  },
+  "keywords": [
+    "nextjs",
+    "go",
+    "golang",
+    "postgresql",
+    "fsd",
+    "steiger",
+    "self-hosted",
+    "utilities"
+  ],
   "type": "module",
   "packageManager": "pnpm@10.28.1",
   "engines": {
-    "node": ">=24 <25"
+    "node": ">=24 <25",
+    "pnpm": ">=10 <11"
   },
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "dev": "node --env-file-if-exists=.env scripts/migrate.mjs && next dev",
     "build": "next build && node scripts/prepare-standalone.mjs",
     "start": "node --env-file-if-exists=.env scripts/start.mjs",
-    "test": "node --experimental-strip-types --test tests/*.test.ts tests/*.test.mjs && go test ./...",
+    "test": "pnpm test:unit",
+    "test:unit": "node --experimental-strip-types --test tests/*.test.ts tests/*.test.mjs && go test ./...",
+    "test:smoke": "node scripts/http-smoke.mjs",
+    "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
     "backup": "node --env-file-if-exists=.env scripts/backup.mjs",
-    "test:smoke": "node scripts/http-smoke.mjs",
-    "lint:docker": "eslint Dockerfile",
+    "lint:docker": "eslint --max-warnings=0 Dockerfile",
+    "lint:fsd": "steiger ./src",
+    "audit:deps": "pnpm audit --audit-level=high",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",
     "lucide-react": "1.31.0",
-    "next": "16.5.0",
-    "pg": "^8.23.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "next": "16.5.3",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@eslint/docker": "^0.2.0",
-    "@types/node": "^24.19.5",
-    "@types/pg": "^8.23.1",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
+    "@eslint/docker": "0.2.0",
+    "@feature-sliced/steiger-plugin": "0.9.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "drizzle-kit": "0.31.10",
-    "eslint": "^10.17.0",
+    "eslint": "10.17.0",
     "prettier": "3.6.2",
-    "typescript": "5.9.3"
+    "steiger": "0.11.0",
+    "typescript": "7.1.2",
+    "vitepress": "2.0.0-alpha.21"
   }
 }

@@ -9,7 +9,7 @@ import {
   toMilli,
   validateReceipt,
   type Account,
-} from '../lib/domain.ts';
+} from '../src/shared/lib/domain.ts';
 const water: Account = {
   provider: 'water',
   account: '000000123',
@@ -126,7 +126,7 @@ test('receipt validation normalizes money, auto-calculates status and preserves 
 });
 
 test('receipt validation supports internet category and Homeline provider', async () => {
-  const { INTERNET_PROVIDERS, validateReceipt } = await import('../lib/domain.ts');
+  const { INTERNET_PROVIDERS, validateReceipt } = await import('../src/shared/lib/domain.ts');
   const homeline = INTERNET_PROVIDERS.find((p) => p.id === 'homeline');
   assert.ok(homeline);
   assert.equal(homeline.isMydomPartner, true);

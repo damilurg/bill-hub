@@ -1,4 +1,4 @@
-import type { Receipt, ReceiptItem } from './domain.ts';
+import type { Receipt, ReceiptItem } from '@/shared/lib';
 
 export type ReceiptSvgParams = {
   receipt: Receipt;

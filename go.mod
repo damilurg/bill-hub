@@ -16,4 +16,4 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 )
 
-replace nextjs.org/go => ./node_modules/.pnpm/next@16.5.0_@types+node@24.19.5_react-dom@19.3.1_react@19.3.1__react@19.3.1/node_modules/next/go
+replace nextjs.org/go => ./node_modules/.pnpm/next@16.5.3_@playwright+test@1.66.1_@types+node@24.19.5_react-dom@19.3.1_react@19.3.1__react@19.3.1/node_modules/next/go

@@ -1,16 +1,16 @@
 # Bill Hub
 
 **[English](README.md)** · **[Русский](README.ru.md)**  
-[Быстрый запуск](#быстрый-запуск) · [Демо](#демо-режим) · [Развёртывание](docs/ru/DEPLOYMENT.md) · [Архитектура и API](docs/ru/DEVELOPMENT.md) · [Поставщики](docs/ru/PROVIDERS.md) · [Лицензия MIT](LICENSE)
+[Быстрый запуск](#быстрый-запуск) · [Демо](#демо-режим) · [Решения (ADR)](docs/ru/DECISIONS.md) · [Архитектура](docs/ru/DEVELOPMENT.md) · [Тестирование](docs/ru/TESTING.md) · [Развёртывание](docs/ru/DEPLOYMENT.md) · [Поставщики](docs/ru/PROVIDERS.md) · [Лицензия MIT](LICENSE)
 
 Личный self-hosted кабинет для учёта и передачи показаний коммунальных счётчиков (холодная/горячая вода, газ, свет) и архива квитанций в Бишкеке.
 
-| Слой              | Стек                                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------ |
-| Фронтенд и сборка | Next.js 16.5 (Turbopack), React 19.3, TypeScript 7, Node.js 24 LTS, pnpm 10                            |
-| API и Proxy       | Нативные Go-роуты (`app/api/**/route.go`) и Go Proxy ([proxy.go](proxy.go)), Go 1.26 (`CGO_ENABLED=0`) |
-| База данных       | PostgreSQL 18 (`pgx/v5` в Go, `pg` + Drizzle ORM в Node-скриптах)                                      |
-| Инфраструктура    | Multi-stage [Dockerfile](Dockerfile) (`@eslint/docker`), [compose.yaml](compose.yaml), GitHub Actions  |
+| Слой              | Стек                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| Фронтенд и сборка | Next.js 16.5 (Turbopack), React 19.3, TypeScript 7, Feature-Sliced Design (Steiger), Node.js 24 LTS, pnpm 10 |
+| API и Proxy       | Нативные Go-роуты (`app/api/**/route.go`) и Go Proxy ([proxy.go](proxy.go)), Go 1.26 (`CGO_ENABLED=0`)       |
+| База данных       | PostgreSQL 18 (`pgx/v5` в Go, `pg` + Drizzle ORM в Node-скриптах)                                            |
+| Инфраструктура    | Multi-stage [Dockerfile](Dockerfile) (`@eslint/docker`), [compose.yaml](compose.yaml), GitHub Actions        |
 
 ## Зачем здесь Go в Next.js и PostgreSQL
 
@@ -62,13 +62,17 @@ pnpm dev
 Проверки:
 
 ```bash
-pnpm format:check && pnpm lint:docker && pnpm typecheck && pnpm test && pnpm build
+pnpm format:check && pnpm lint:docker && pnpm lint:fsd && pnpm typecheck && pnpm test && pnpm build
 ```
 
 ## Документация
 
+Поисковый сайт документации на VitePress (GitHub Pages: `https://damilurg.github.io/bill-hub/`, локально: `pnpm docs:dev`):
+
+- [Технологии и решения (ADR)](docs/ru/DECISIONS.md) ([EN](docs/DECISIONS.md)) — Go-роуты, PostgreSQL 18, FSD + Steiger, ИБ в pnpm 10 против Yarn PnP.
+- [Архитектура и HTTP API](docs/ru/DEVELOPMENT.md) ([EN](docs/DEVELOPMENT.md)) — слои FSD, Go-роуты, `proxy.go`, состояния отправки, миграции.
+- [Пирамида тестирования](docs/ru/TESTING.md) ([EN](docs/TESTING.md)) — юнит (`node:test` + `go test`), интеграция PostgreSQL, HTTP smoke, Playwright E2E.
 - [Развёртывание и обслуживание](docs/ru/DEPLOYMENT.md) ([EN](docs/DEPLOYMENT.md)) — Docker Compose, Nginx/HTTPS ([nginx.conf.example](docs/nginx.conf.example)), бэкапы, обновление, сброс пароля.
-- [Архитектура и HTTP API](docs/ru/DEVELOPMENT.md) ([EN](docs/DEVELOPMENT.md)) — Go-роуты, `proxy.go`, состояния отправки, тесты, миграции.
 - [Поставщики и открытые источники](docs/ru/PROVIDERS.md) ([EN](docs/PROVIDERS.md)) — публичные веб-контракты и ограничения.
 
 ## Лицензия и правовая оговорка

@@ -2,7 +2,7 @@
 FROM node:24-bookworm-slim AS dependencies
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.28.1 --activate
-COPY package.json pnpm-lock.yaml ./
+COPY .npmrc pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 
 FROM golang:1.26-bookworm AS go-toolchain

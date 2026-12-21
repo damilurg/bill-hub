@@ -1,8 +1,10 @@
 import { cookies } from 'next/headers';
-import Dashboard from './dashboard';
+import { Dashboard } from '@/widgets/dashboard';
 import { COOKIE_NAME, verifySession } from '@/lib/auth.mjs';
 import { getConfig } from '@/lib/config.mjs';
+
 export const dynamic = 'force-dynamic';
+
 export default async function Home() {
   return (
     <Dashboard

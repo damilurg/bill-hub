@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateReceiptSvg, generatePrintableReceiptHtml } from '../lib/receipt-generator.ts';
-import { checkWaterMeters } from '../lib/water-adapter.ts';
-import { checkGasStatus } from '../lib/gas-adapter.ts';
-import type { Receipt } from '../lib/domain.ts';
+import {
+  generateReceiptSvg,
+  generatePrintableReceiptHtml,
+} from '../src/entities/receipt/lib/generator.ts';
+import type { Receipt } from '../src/shared/lib/domain.ts';
 
 const sampleReceipt: Receipt = {
   id: 'rec-test-1',
@@ -117,100 +118,4 @@ test('generatePrintableReceiptHtml outputs clean A4 printable document', () => {
   assert.ok(paidHtml.includes('★ ОПЛАЧЕНО · ТӨЛӨНДҮ ★'));
   assert.ok(paidHtml.includes('TXN-1001-202611-8842'));
   assert.ok(paidHtml.includes('MBANK'));
-});
-
-test('checkWaterMeters queries voda.link.kg and returns registered meters', async () => {
-  const mockFetcher = async (url: string, init?: RequestInit): Promise<Response> => {
-    if (url.includes('/send/') && init?.body && typeof init.body === 'string') {
-      const parsed = JSON.parse(init.body);
-      if (parsed.mode === 'login') {
-        return new Response(JSON.stringify([1, 'sess_abc123']), { status: 200 });
-      }
-      if (parsed.mode === 'loadForm') {
-        return new Response(
-          JSON.stringify({
-            waterMeters: [
-              {
-                HYDID: '101',
-                HYDNUM: 'foo-001',
-                HG: 'H',
-                POKAZAN: '315',
-                ADDRESS: 'ул. Foo, д. 1, кв. 2',
-                BRANCHID: '1',
-                CLIENTID: '1000001',
-                VODPP: '0',
-              },
-              {
-                HYDID: '102',
-                HYDNUM: 'bar-002',
-                HG: 'G',
-                POKAZAN: '180',
-                ADDRESS: 'ул. Foo, д. 1, кв. 2',
-                BRANCHID: '1',
-                CLIENTID: '1000001',
-                VODPP: '0',
-              },
-            ],
-          }),
-          { status: 200 },
-        );
-      }
-    }
-    return new Response('Not found', { status: 404 });
-  };
-
-  const result = await checkWaterMeters('1000001-0', mockFetcher);
-  assert.equal(result.ok, true);
-  assert.equal(result.account, '1000001-0');
-  assert.equal(result.meters.length, 2);
-  assert.equal(result.meters[0].serialNumber, 'foo-001');
-  assert.equal(result.meters[0].kind, 'cold');
-  assert.equal(result.meters[0].previousReading, '315');
-  assert.equal(result.meters[1].serialNumber, 'bar-002');
-  assert.equal(result.meters[1].kind, 'hot');
-  assert.equal(result.address, 'ул. Foo, д. 1, кв. 2');
-});
-
-test('checkWaterMeters handles server unreachable or invalid login', async () => {
-  const failFetcher = async (): Promise<Response> => {
-    throw new Error('Connection refused');
-  };
-  const resFail = await checkWaterMeters('1000001-0', failFetcher);
-  assert.equal(resFail.ok, false);
-  assert.equal(resFail.meters.length, 0);
-
-  const notFoundFetcher = async (): Promise<Response> => {
-    return new Response(JSON.stringify([0, 'not_found']), { status: 200 });
-  };
-  const resNotFound = await checkWaterMeters('0000000-0', notFoundFetcher);
-  assert.equal(resNotFound.ok, false);
-  assert.ok(resNotFound.detail.includes('не найден'));
-});
-
-test('checkGasStatus validates account format and queries Gazprom client bootstrap', async () => {
-  // Invalid account
-  const invalidRes = await checkGasStatus('123');
-  assert.equal(invalidRes.ok, false);
-  assert.equal(invalidRes.status, 'blocked');
-
-  // Valid account with mock bootstrap
-  const mockFetcher = async (url: string): Promise<Response> => {
-    if (url.includes('gazprom.kg/assets/')) {
-      return new Response('set("api-token","public_client_key_gazprom_99")', {
-        status: 200,
-      });
-    }
-    if (url.includes('gazprom.kg')) {
-      return new Response(
-        `<html><body><script type="module" src="/assets/index-sample.js"></script></body></html>`,
-        { status: 200 },
-      );
-    }
-    return new Response('Not found', { status: 404 });
-  };
-
-  const validRes = await checkGasStatus('000000001', mockFetcher);
-  assert.equal(validRes.ok, true);
-  assert.equal(validRes.status, 'active');
-  assert.ok(validRes.detail.includes('активен'));
 });

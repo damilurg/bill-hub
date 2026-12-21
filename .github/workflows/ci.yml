@@ -47,8 +47,11 @@ jobs:
       - run: go mod download
       - run: pnpm format:check
       - run: pnpm lint:docker
-      - run: pnpm test
+      - run: pnpm lint:fsd
+      - run: pnpm audit:deps
       - run: pnpm typecheck
+      - run: pnpm test:unit
+      - run: pnpm docs:build
       - name: Build production container
         run: docker build --pull -t bill-hub:ci .
       - name: Start PostgreSQL and Bill Hub containers
@@ -79,6 +82,13 @@ jobs:
           node scripts/http-smoke.mjs verify
           docker exec bill-hub-ci node scripts/backup.mjs /app/backups/ci.json
           docker exec bill-hub-ci node --input-type=module -e "import {readFileSync} from 'node:fs'; const d=JSON.parse(readFileSync('/app/backups/ci.json','utf8')); if(d.tables.utility_readings.length!==1) process.exit(1);"
+      - name: Browser E2E tests (Playwright)
+        env:
+          E2E_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          pnpm build
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:e2e
       - name: Container diagnostics
         if: failure()
         run: |

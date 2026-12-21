@@ -1,13 +1,13 @@
 # Bill Hub
 
 **[English](README.md)** · **[Русский](README.ru.md)**  
-[Quick Start](#quick-start) · [Demo](#demo-mode) · [Deployment](docs/DEPLOYMENT.md) · [Architecture & API](docs/DEVELOPMENT.md) · [Providers](docs/PROVIDERS.md) · [MIT License](LICENSE)
+[Quick Start](#quick-start) · [Demo](#demo-mode) · [Decisions (ADR)](docs/DECISIONS.md) · [Architecture](docs/DEVELOPMENT.md) · [Testing](docs/TESTING.md) · [Deployment](docs/DEPLOYMENT.md) · [Providers](docs/PROVIDERS.md) · [MIT License](LICENSE)
 
 Self-hosted personal dashboard for tracking and submitting utility meter readings (cold/hot water, gas, electricity) and storing receipts in Bishkek.
 
 | Layer            | Stack                                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| Frontend & Build | Next.js 16.5 (Turbopack), React 19.3, TypeScript 7, Node.js 24 LTS, pnpm 10                                   |
+| Frontend & Build | Next.js 16.5 (Turbopack), React 19.3, TypeScript 7, Feature-Sliced Design (Steiger), Node.js 24 LTS, pnpm 10  |
 | API & Proxy      | Native Go Route Handlers (`app/api/**/route.go`) & Go Proxy ([proxy.go](proxy.go)), Go 1.26 (`CGO_ENABLED=0`) |
 | Database         | PostgreSQL 18 (`pgx/v5` in Go, `pg` + Drizzle ORM in Node scripts)                                            |
 | Packaging        | Multi-stage [Dockerfile](Dockerfile) (`@eslint/docker`), [compose.yaml](compose.yaml), GitHub Actions         |
@@ -62,13 +62,17 @@ pnpm dev
 Checks:
 
 ```bash
-pnpm format:check && pnpm lint:docker && pnpm typecheck && pnpm test && pnpm build
+pnpm format:check && pnpm lint:docker && pnpm lint:fsd && pnpm typecheck && pnpm test && pnpm build
 ```
 
 ## Documentation
 
+Searchable VitePress docs site (GitHub Pages: `https://damilurg.github.io/bill-hub/`, local preview: `pnpm docs:dev`):
+
+- [Tech Stack & Decisions (ADR)](docs/DECISIONS.md) ([RU](docs/ru/DECISIONS.md)) — Go routes, PostgreSQL 18, FSD + Steiger, pnpm 10 supply-chain security vs Yarn PnP.
+- [Architecture & HTTP API](docs/DEVELOPMENT.md) ([RU](docs/ru/DEVELOPMENT.md)) — FSD layers, Go routes, `proxy.go`, submission state machine, migrations.
+- [Testing Pyramid](docs/TESTING.md) ([RU](docs/ru/TESTING.md)) — Unit (`node:test` + `go test`), PostgreSQL integration, HTTP smoke, Playwright E2E.
 - [Deployment & Operations](docs/DEPLOYMENT.md) ([RU](docs/ru/DEPLOYMENT.md)) — Docker Compose, Nginx/HTTPS ([nginx.conf.example](docs/nginx.conf.example)), backups, upgrades, password reset.
-- [Architecture & HTTP API](docs/DEVELOPMENT.md) ([RU](docs/ru/DEVELOPMENT.md)) — Go routes, `proxy.go`, submission state machine, tests, migrations.
 - [Providers & Public Data Sources](docs/PROVIDERS.md) ([RU](docs/ru/PROVIDERS.md)) — public portal contracts and limitations.
 
 ## License & Legal Disclaimer
