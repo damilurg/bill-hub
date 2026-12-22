@@ -12,9 +12,9 @@ Self-hosted personal dashboard for tracking and submitting utility meter reading
 | Database         | PostgreSQL 18 (`pgx/v5` in Go, `pg` + Drizzle ORM in Node scripts)                                            |
 | Packaging        | Multi-stage [Dockerfile](Dockerfile) (`@eslint/docker`), [compose.yaml](compose.yaml), GitHub Actions         |
 
-## Why Go in Next.js + PostgreSQL
+## Why This Project Exists
 
-Bill Hub is intentionally built as a hands-on pet project to explore **Next.js 16.5 native Go routes (`route.go` / `proxy.go`)**, **TypeScript 7**, and **Node ↔ Go communication** over a shared **PostgreSQL 18** database. Concrete examples from the codebase: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#why-go-in-nextjs--postgresql).
+It started with a very real everyday pain: fragmented, clunky municipal and state utility portals — different tabs, brittle forms, zero unified history, and monthly manual chore. So I built my own calm, self-hosted cabinet. Along the way, it naturally evolved into a hands-on engineering playground for testing **Go inside Next.js 16.5 (`route.go` / `proxy.go`)**, **TypeScript 7**, **FSD + Steiger**, **PostgreSQL 18**, and a full **Unit → Smoke → Playwright E2E** testing pyramid in one repo. Code examples & ADRs: [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#why-go-in-nextjs--postgresql).
 
 ## Features
 

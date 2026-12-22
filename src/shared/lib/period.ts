@@ -13,8 +13,12 @@ export function isReadingEditable(reading?: Reading): boolean {
   return !reading || ['draft', 'blocked', 'rejected'].includes(reading.status);
 }
 
-export function monthLabel(period: string): string {
-  return new Intl.DateTimeFormat('ru', { month: 'long', year: 'numeric', timeZone: 'Asia/Bishkek' })
+export function monthLabel(period: string, locale: 'ru' | 'en' = 'ru'): string {
+  return new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Asia/Bishkek',
+  })
     .format(new Date(period + '-15T12:00:00Z'))
     .replace(' г.', '');
 }

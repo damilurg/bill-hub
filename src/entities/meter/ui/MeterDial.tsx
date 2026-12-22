@@ -143,7 +143,7 @@ export function MeterDial({
         />
       </div>
 
-      <div className="meter_faceplate_footer">
+      <div className="meter_faceplate_footer" aria-live="polite">
         <span className="meter_dial_model">{meterLabel}</span>
         {hasDiff && diff !== null ? (
           <span
@@ -200,7 +200,7 @@ export function EmptyMeterDial({ provider, unit }: { provider: ProviderId; unit:
         </div>
       </div>
 
-      <div className="meter_faceplate_footer">
+      <div className="meter_faceplate_footer" aria-live="polite">
         <span className="meter_dial_model">Гнездо прибора учёта</span>
         <span className="meter_delta_pill idle">Не установлен</span>
       </div>

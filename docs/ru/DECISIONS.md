@@ -50,8 +50,11 @@
       - `minimumReleaseAge: 1440` — 24-часовой карантин на свежеопубликованные версии в npm.
       - `trustPolicy: no-downgrade` — блокирует пакеты с понижением уровня доверия публикации (явное точечное исключение только для опциональных `@docsearch/*@4.7.1` внутри VitePress 2.0 / Vite 8).
 
-## ADR-06: Информационная безопасность приложения и Docker
+## ADR-06: ИБ, доступность (WCAG 2.2 AA / ISO) и стандарты бэкенда
 
+- **Настоящий SSR и серверная локализация (BCP 47 / RFC 5646):** `app/page.tsx` загружает счета, показания и квитанции из PostgreSQL прямо на сервере при SSR (без пустого первичного рендера). Язык (`ru` / `en`) определяется на сервере по cookie `bill_hub_locale` или `Accept-Language`, попадает в `<html lang>` и метаданные и переключается через Next.js Server Action `setLocaleAction`.
+- **WCAG 2.2 AA (ISO/IEC 40500):** ссылка быстрого перехода (`#main-content`), семантические ориентиры (`aside`, `header`, `nav`, `main`, `footer`), `role="tablist"`/`role="tab"`, live-регионы `aria-live="polite"`, уникальные `useId()` заголовков диалогов (`aria-modal="true"`), контрастность AA (`≥ 4.5:1`), заметный `:focus-visible` и поддержка `prefers-reduced-motion: reduce`.
+- **ISO / RFC стандарты Go-бэкенда:** **RFC 9457** Problem Details (`application/problem+json`), корреляционный `X-Request-Id` (UUIDv4 **RFC 9562**), **BCP 47** `Content-Language`, метки времени **ISO 8601 / RFC 3339** (`Asia/Bishkek` IANA TZ) и код валюты **ISO 4217** (`KGS`) в экспорте.
 - **Аутентификация и сессии:** `scrypt-v1` (`N=32768, r=8, p=1, keyLen=64`), подпись cookie HMAC-SHA256 (`HttpOnly; SameSite=Strict`), очистка поддельных заголовков в `proxy.go`, проверка `Origin` + `Sec-Fetch-Site` + `Content-Type: application/json` на всех мутациях.
 - **HTTP-заголовки:** `Content-Security-Policy` (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store` на API.
 - **Контейнер:** Multi-stage `Dockerfile` под строгим `@eslint/docker` (`--max-warnings=0`, `docker/prefer-exec-form: error`), непривилегированный `USER node`, `--read-only`, `--cap-drop ALL`, `no-new-privileges`.

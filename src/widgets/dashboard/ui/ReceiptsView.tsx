@@ -129,14 +129,20 @@ export function ReceiptsView({
       )}
 
       <div className="receipts_toolbar">
-        <div className="receipts_filter_tabs">
+        <div className="receipts_filter_tabs" role="tablist" aria-label="Фильтр квитанций">
           <button
+            type="button"
+            role="tab"
+            aria-selected={receiptFilter === 'all'}
             className={'tab_pill ' + (receiptFilter === 'all' ? 'active' : '')}
             onClick={() => onFilterChange('all')}
           >
             Все ({monthlyReceipts.length})
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={receiptFilter === 'unpaid'}
             className={'tab_pill ' + (receiptFilter === 'unpaid' ? 'active' : '')}
             onClick={() => onFilterChange('unpaid')}
           >
@@ -144,6 +150,9 @@ export function ReceiptsView({
             {monthlyReceipts.filter((r) => r.status === 'unpaid' || r.status === 'partial').length})
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={receiptFilter === 'paid'}
             className={'tab_pill ' + (receiptFilter === 'paid' ? 'active' : '')}
             onClick={() => onFilterChange('paid')}
           >

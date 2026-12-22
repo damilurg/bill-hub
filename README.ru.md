@@ -12,9 +12,9 @@
 | База данных       | PostgreSQL 18 (`pgx/v5` в Go, `pg` + Drizzle ORM в Node-скриптах)                                            |
 | Инфраструктура    | Multi-stage [Dockerfile](Dockerfile) (`@eslint/docker`), [compose.yaml](compose.yaml), GitHub Actions        |
 
-## Зачем здесь Go в Next.js и PostgreSQL
+## История и зачем этот проект
 
-Идейно Bill Hub — пет-проект, чтобы на реальной задаче пощупать **нативные Go-роуты и Go Proxy в Next.js 16.5 (`route.go` / `proxy.go`)**, **TypeScript 7** и межрантаймовую коммуникацию **Node ↔ Go** поверх общего **PostgreSQL 18**. Примеры из кода: [docs/ru/DEVELOPMENT.md](docs/ru/DEVELOPMENT.md#зачем-здесь-go-в-nextjs-и-postgresql).
+Всё началось с обычной бытовой боли — неудобных, разрозненных сайтов коммунальных и госслужб: куча вкладок, ломкие формы, нет нормальной истории и каждый месяц одна и та же рутина. Захотелось написать свой спокойный self-hosted кабинет, и в процессе проект естественно превратился в живой стенд, где всё это можно обкатывать на **нативном Go внутри Next.js 16.5 (`route.go` / `proxy.go`)**, **PostgreSQL 18**, **TypeScript 7**, **FSD + Steiger** и полной пирамиде тестов (**Unit → Smoke → Playwright E2E**). Примеры и ADR-разбор: [docs/ru/DECISIONS.md](docs/ru/DECISIONS.md) · [docs/ru/DEVELOPMENT.md](docs/ru/DEVELOPMENT.md#зачем-здесь-go-в-nextjs-и-postgresql).
 
 ## Возможности
 

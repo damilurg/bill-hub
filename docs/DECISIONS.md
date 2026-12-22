@@ -50,8 +50,11 @@ Concise record of the architectural and security choices behind Bill Hub.
       - `minimumReleaseAge: 1440` — 24-hour quarantine on newly published npm packages.
       - `trustPolicy: no-downgrade` — rejects packages whose publishing trust level regressed (scoped exception only for Algolia `@docsearch/*@4.7.1` optional subdeps inside VitePress 2.0 / Vite 8).
 
-## ADR-06: Application & Container Security (ИБ)
+## ADR-06: Application, Accessibility (WCAG 2.2 AA / ISO) & Backend Standards
 
+- **True SSR & Server-Side i18n (BCP 47 / RFC 5646):** `app/page.tsx` hydrates initial accounts, readings, and receipts directly from PostgreSQL on the server (eliminating initial client waterfalls). Locale (`ru` / `en`) is negotiated server-side from `bill_hub_locale` cookie or `Accept-Language`, rendered directly into `<html lang>`, metadata, and components via Server Action `setLocaleAction`.
+- **WCAG 2.2 AA (ISO/IEC 40500):** skip-to-content link (`#main-content`), semantic landmarks (`aside`, `header`, `nav`, `main`, `footer`), `role="tablist"`/`role="tab"`, `aria-live="polite"` regions, unique `useId()` dialog titles with `aria-modal="true"`, AA contrast ratios (`≥ 4.5:1`), high-contrast `:focus-visible`, and `prefers-reduced-motion: reduce`.
+- **Backend ISO / RFC Standards:** **RFC 9457** Problem Details (`application/problem+json`), **RFC 9562** UUIDv4 `X-Request-Id` correlation header, **BCP 47** `Content-Language`, **ISO 8601 / RFC 3339** UTC timestamps (`Asia/Bishkek` IANA TZ), and **ISO 4217** currency code (`KGS`) in exports.
 - **Auth & Sessions:** `scrypt-v1` (`N=32768, r=8, p=1, keyLen=64`) password hashes, HMAC-SHA256 `HttpOnly; SameSite=Strict` cookies, fixed single-household `owner` identity, anti-spoofing header stripping in `proxy.go`, strict `Origin` + `Sec-Fetch-Site` + `Content-Type: application/json` checks on all mutations.
 - **HTTP Headers:** `Content-Security-Policy` (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store` on API responses.
 - **Container:** Multi-stage `Dockerfile` linted with `@eslint/docker` (`--max-warnings=0`, `docker/prefer-exec-form: error`), non-root `USER node`, `--read-only` root filesystem, `--cap-drop ALL`, `no-new-privileges`.

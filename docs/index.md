@@ -3,8 +3,8 @@ layout: home
 
 hero:
   name: Bill Hub
-  text: Utility Readings & Receipts Dashboard
-  tagline: Next.js 16.5 Go Routes · React 19.3 · TypeScript 7 · Feature-Sliced Design · PostgreSQL 18
+  text: Born from clunky utility portals, built to test Go inside Next.js
+  tagline: Self-hosted personal cabinet · Next.js 16.5 Go Routes · React 19.3 · TypeScript 7 · FSD · PostgreSQL 18
   actions:
     - theme: brand
       text: Tech Stack & Decisions

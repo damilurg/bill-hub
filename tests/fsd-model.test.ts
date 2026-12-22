@@ -7,6 +7,7 @@ import {
   shiftMonth,
 } from '../src/shared/lib/period.ts';
 import { effectivePrevious, newMeter, METER_SPECS } from '../src/entities/meter/model/meters.ts';
+import { resolveLocale } from '../src/shared/config/i18n.ts';
 import type { Account, Reading } from '../src/shared/lib/domain.ts';
 
 test('shiftMonth handles year rollovers cleanly in both directions', () => {
@@ -117,4 +118,13 @@ test('effectivePrevious picks latest confirmed reading strictly before target pe
   // If meter.previous was manually raised (e.g., meter replacement) above history -> respects meter.previous
   const replaced = { ...acc.meters[0], previous: '500' };
   assert.equal(effectivePrevious(readings, '2026-12', 'water', acc, replaced), '500');
+});
+
+test('resolveLocale negotiates cookie over BCP 47 Accept-Language and defaults to ru', () => {
+  assert.equal(resolveLocale(undefined, undefined), 'ru');
+  assert.equal(resolveLocale(undefined, 'en-US,en;q=0.9,ru;q=0.5'), 'en');
+  assert.equal(resolveLocale(undefined, 'de-DE,ru;q=0.8,en;q=0.4'), 'ru');
+  assert.equal(resolveLocale('en', 'ru-RU,ru;q=0.9'), 'en');
+  assert.equal(resolveLocale('ru', 'en-US'), 'ru');
+  assert.equal(monthLabel('2026-11', 'en'), 'November 2026');
 });

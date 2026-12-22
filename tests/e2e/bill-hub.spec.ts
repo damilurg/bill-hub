@@ -103,4 +103,34 @@ test.describe('Bill Hub E2E', () => {
     await page.getByRole('button', { name: 'Выйти' }).click();
     await page.waitForURL('/login');
   });
+
+  test('server-side i18n switching (RU <-> EN) and WCAG 2.2 AA landmarks/keyboard a11y', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // Default Russian SSR lang attribute & skip link
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    const skipLink = page.locator('a.skip_link');
+    await expect(skipLink).toHaveAttribute('href', '#main-content');
+    await expect(page.locator('main#main-content')).toBeVisible();
+    await expect(page.locator('aside[aria-label]')).toBeVisible();
+    await expect(page.locator('nav[aria-label]')).toHaveCount(2);
+
+    // Switch language via Next.js Server Action -> SSR updates <html lang="en"> & UI copy
+    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('heading', { name: /Readings\./ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open demo' }).first()).toBeVisible();
+
+    // Reload keeps EN from server cookie
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('heading', { name: /Readings\./ })).toBeVisible();
+
+    // Switch back to RU
+    await page.getByRole('button', { name: 'RU', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.getByRole('heading', { name: /Показания\./ })).toBeVisible();
+  });
 });

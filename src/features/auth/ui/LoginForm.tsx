@@ -1,10 +1,22 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, useTransition, type FormEvent } from 'react';
+import type { Locale, Messages } from '@/shared/config';
 
-export function LoginForm() {
+export function LoginForm({
+  locale,
+  messages,
+  languageSwitcherLabel,
+  onSwitchLocale,
+}: {
+  locale: Locale;
+  messages: Messages['login'];
+  languageSwitcherLabel: string;
+  onSwitchLocale: (next: Locale) => Promise<void>;
+}) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [switching, startTransition] = useTransition();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -19,7 +31,7 @@ export function LoginForm() {
       });
       if (!response.ok) {
         const json = await response.json().catch(() => null);
-        throw new Error(json?.error || 'Не удалось войти. Проверьте адрес приложения.');
+        throw new Error(json?.error || json?.detail || messages.fallbackError);
       }
       window.location.assign('/');
     } catch (e) {
@@ -30,15 +42,31 @@ export function LoginForm() {
   }
 
   return (
-    <main className="login_page">
-      <form className="login_card" onSubmit={submit}>
-        <a className="login_brand" href="/">
-          Bill Hub<span>.</span>
-        </a>
-        <h1>Ваш домашний кабинет</h1>
-        <p>Войдите, чтобы сохранить показания и увидеть историю.</p>
+    <main id="main-content" tabIndex={-1} className="login_page">
+      <form className="login_card" onSubmit={submit} aria-busy={busy}>
+        <div className="login_top_row">
+          <a className="login_brand" href="/">
+            Bill Hub<span>.</span>
+          </a>
+          <div className="locale_switch" role="group" aria-label={languageSwitcherLabel}>
+            {(['ru', 'en'] as const).map((code) => (
+              <button
+                key={code}
+                type="button"
+                className={'locale_btn' + (locale === code ? ' active' : '')}
+                aria-pressed={locale === code}
+                disabled={switching}
+                onClick={() => startTransition(() => onSwitchLocale(code))}
+              >
+                {code.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+        <h1>{messages.title}</h1>
+        <p>{messages.subtitle}</p>
         <label>
-          Логин
+          {messages.username}
           <input
             name="username"
             autoComplete="username"
@@ -48,7 +76,7 @@ export function LoginForm() {
           />
         </label>
         <label>
-          Пароль
+          {messages.password}
           <input
             name="password"
             type="password"
@@ -58,15 +86,15 @@ export function LoginForm() {
           />
         </label>
         {error && (
-          <p className="error" role="alert">
+          <p className="error" role="alert" aria-live="assertive">
             {error}
           </p>
         )}
-        <button className="primary_button" disabled={busy}>
-          {busy ? 'Входим…' : 'Войти'}
+        <button type="submit" className="primary_button" disabled={busy}>
+          {busy ? messages.submitting : messages.submit}
         </button>
         <a href="/" className="text_button">
-          Вернуться на главную
+          {messages.backHome}
         </a>
       </form>
     </main>

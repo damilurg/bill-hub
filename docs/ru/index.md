@@ -3,8 +3,8 @@ layout: home
 
 hero:
   name: Bill Hub
-  text: Кабинет показаний и квитанций ЖКХ
-  tagline: Next.js 16.5 Go Routes · React 19.3 · TypeScript 7 · Feature-Sliced Design · PostgreSQL 18
+  text: Из боли неудобных госсервисов ЖКХ — в живой стенд Go внутри Next.js
+  tagline: Личный self-hosted кабинет · Next.js 16.5 Go Routes · React 19.3 · TypeScript 7 · FSD · PostgreSQL 18
   actions:
     - theme: brand
       text: Технологии и решения

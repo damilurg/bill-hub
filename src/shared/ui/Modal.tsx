@@ -1,37 +1,46 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 export function Modal({
   title,
+  closeLabel = 'Закрыть',
   children,
   onClose,
 }: {
   title: string;
+  closeLabel?: string;
   children: ReactNode;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
   useEffect(() => {
-    ref.current?.showModal();
-    const d = ref.current;
-    return () => d?.close();
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
   }, []);
+
   return (
     <dialog
       ref={ref}
       className="modal"
-      onCancel={onClose}
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      aria-labelledby="dialog_title"
     >
       <div className="modal_top">
-        <h2 id="dialog_title">{title}</h2>
-        <button className="icon_button" onClick={onClose} aria-label="Закрыть">
-          <X size={20} />
+        <h2 id={titleId}>{title}</h2>
+        <button type="button" className="icon_button" onClick={onClose} aria-label={closeLabel}>
+          <X size={20} aria-hidden="true" />
         </button>
       </div>
       {children}

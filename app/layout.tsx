@@ -1,23 +1,33 @@
 import type { Metadata } from 'next';
+import { getServerI18n } from './i18n';
 import './globals.css';
 
-export const metadata: Metadata = {
-  title: 'Bill Hub · Показания',
-  description: 'Вода, тепло, газ и свет — показания и история в одном месте.',
-  icons: {
-    icon: '/favicon.svg',
-    shortcut: '/favicon.svg',
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { messages } = await getServerI18n();
+  return {
+    title: messages.meta.title,
+    description: messages.meta.description,
+    icons: {
+      icon: '/favicon.svg',
+      shortcut: '/favicon.svg',
+    },
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const { locale, messages } = await getServerI18n();
   return (
-    <html lang="ru">
-      <body className="antialiased">{children}</body>
+    <html lang={locale}>
+      <body className="antialiased">
+        <a href="#main-content" className="skip_link">
+          {messages.a11y.skipToContent}
+        </a>
+        {children}
+      </body>
     </html>
   );
 }
