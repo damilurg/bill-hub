@@ -14,31 +14,21 @@ func GET(w http.ResponseWriter, r *http.Request) {
 		billhub.WriteError(w, err)
 		return
 	}
-	accounts, err := billhub.ListAccounts(owner, true)
-	if err != nil {
-		billhub.WriteError(w, err)
-		return
-	}
-	readings, err := billhub.ListReadings(owner)
-	if err != nil {
-		billhub.WriteError(w, err)
-		return
-	}
-	receipts, err := billhub.ListReceipts(owner)
+	accounts, readings, receipts, err := billhub.ExportSnapshot(r.Context(), owner)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
 
-	payload, err := json.MarshalIndent(map[string]any{
-		"format":     1,
-		"standard":   "ISO-8601/ISO-4217",
-		"currency":   "KGS",
-		"timezone":   "Asia/Bishkek",
-		"exportedAt": billhub.Now().UTC().Format(time.RFC3339Nano),
-		"accounts":   accounts,
-		"readings":   readings,
-		"receipts":   receipts,
+	payload, err := json.MarshalIndent(billhub.ExportPayload{
+		Format:     1,
+		Standard:   "ISO-8601/ISO-4217",
+		Currency:   "KGS",
+		Timezone:   "Asia/Bishkek",
+		ExportedAt: billhub.Now().UTC().Format(time.RFC3339Nano),
+		Accounts:   accounts,
+		Readings:   readings,
+		Receipts:   receipts,
 	}, "", "  ")
 	if err != nil {
 		billhub.WriteError(w, err)

@@ -63,3 +63,15 @@ export const receipts = pgTable(
     ),
   ],
 );
+
+export const integrations = pgTable(
+  'utility_integrations',
+  {
+    id: text('id').primaryKey(),
+    owner: text('owner').notNull(),
+    kind: text('kind').notNull(),
+    config: text('config').notNull(),
+    updated: text('updated').notNull(),
+  },
+  (t) => [uniqueIndex('integration_owner_kind').on(t.owner, t.kind)],
+);

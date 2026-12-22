@@ -68,4 +68,22 @@ func TestGoProxyAuthAndCSRF(t *testing.T) {
 	if rec.Header().Get("X-Bill-Hub-Runtime") != "next-go-proxy" {
 		t.Fatalf("expected runtime header, got %q", rec.Header().Get("X-Bill-Hub-Runtime"))
 	}
+
+	// 5. /api/payments/ingest allows valid X-Webhook-Token without session cookie, rejects wrong token
+	t.Setenv("PAYMENT_WEBHOOK_TOKEN", "foo-webhook-secret-token")
+	req = httptest.NewRequest(http.MethodPost, "https://app.test/api/payments/ingest", strings.NewReader(`{}`))
+	req.Header.Set("X-Webhook-Token", "foo-webhook-secret-token")
+	rec = httptest.NewRecorder()
+	Proxy(rec, req)
+	if rec.Header().Get("x-middleware-next") != "1" {
+		t.Fatalf("expected webhook token request to continue, status=%d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "https://app.test/api/payments/ingest", strings.NewReader(`{}`))
+	req.Header.Set("X-Webhook-Token", "wrong-token")
+	rec = httptest.NewRecorder()
+	Proxy(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for wrong webhook token without session, got %d", rec.Code)
+	}
 }

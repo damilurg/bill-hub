@@ -191,6 +191,13 @@ func TestWaterPayloadMatchingReceiptAndCheck(t *testing.T) {
 	}, 2) != "confirmed" {
 		t.Fatal("expected confirmed water receipt")
 	}
+	// PHP sparse array encoded as JSON object ({"0": 1, "1": 1})
+	if WaterReceipt(map[string]any{
+		"ok":     true,
+		"result": map[string]any{"ID_ROW": []any{21.0, 22.0}, "update": map[string]any{"0": 1.0, "1": 0.0}},
+	}, 2) != "confirmed" {
+		t.Fatal("expected confirmed water receipt for PHP object flags")
+	}
 	for i, bad := range []any{
 		map[string]any{"ok": true},
 		map[string]any{"ok": true, "result": map[string]any{"ID_ROW": []any{21.0}}},
@@ -301,5 +308,69 @@ func TestHeatSendEdgeCases(t *testing.T) {
 	})
 	if blk := SendHeat(context.Background(), "1234567-1", []ReadingValue{{MeterID: "m1", Value: "15"}}, noInputsClient); blk.Status != "blocked" {
 		t.Fatalf("expected blocked outside 20..25 window, got %+v", blk)
+	}
+
+	// New Nov 2026 cabinet flow: 302 login -> GET /welcome/add_pok/ -> POST /welcome/add_pok_2/ -> confirm /welcome/add_pok_3/
+	var hitAddPok, hitAddPok2, hitAddPok3 bool
+	newCabinetClient := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/":
+			return &http.Response{
+				StatusCode: 200,
+				Header:     http.Header{"Set-Cookie": []string{"ci_session=s1; Path=/", "csrf_cookie_name=c1; Path=/"}},
+				Body:       io.NopCloser(strings.NewReader(`<input type="hidden" name="csrf_test_name" value="c1">`)),
+			}, nil
+		case req.Method == http.MethodPost && req.URL.Path == "/":
+			return &http.Response{
+				StatusCode: 302,
+				Header:     http.Header{"Location": []string{HeatOrigin + "/"}, "Set-Cookie": []string{"ls_ls=acc; Path=/", "ci_session=s2; Path=/"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+			}, nil
+		case req.Method == http.MethodGet && req.URL.Path == "/welcome/add_pok/":
+			hitAddPok = true
+			if !strings.Contains(req.Header.Get("Cookie"), "ci_session=s2") || strings.Contains(req.Header.Get("Cookie"), "ci_session=s1") {
+				t.Errorf("cookie jar did not replace ci_session: %q", req.Header.Get("Cookie"))
+			}
+			return &http.Response{
+				StatusCode: 200,
+				Body: io.NopCloser(strings.NewReader(
+					`<form name="dataform" action="/welcome/add_pok_2/" method="post">` +
+						`<input name="pre_form" type="hidden" value="1">` +
+						`<input name="preform[1][g]" data-lk-meter data-prev="7">` +
+						`<input type="hidden" name="csrf_test_name" value="c2"></form>`,
+				)),
+			}, nil
+		case req.Method == http.MethodPost && req.URL.Path == "/welcome/add_pok_2/":
+			hitAddPok2 = true
+			raw, _ := io.ReadAll(req.Body)
+			if !strings.Contains(string(raw), "pre_form=1") || !strings.Contains(string(raw), "preform%5B1%5D%5Bg%5D=14") {
+				t.Errorf("unexpected add_pok_2 body: %s", string(raw))
+			}
+			return &http.Response{
+				StatusCode: 200,
+				Body: io.NopCloser(strings.NewReader(
+					`<form action="/welcome/add_pok_3/" method="post">` +
+						`<input type="hidden" name="confirm" value="1">` +
+						`<input type="hidden" name="csrf_test_name" value="c3"></form>`,
+				)),
+			}, nil
+		case req.Method == http.MethodPost && req.URL.Path == "/welcome/add_pok_3/":
+			hitAddPok3 = true
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`<div>Показания приняты</div>`))}, nil
+		default:
+			t.Fatalf("unexpected heat request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	})
+	if res := SendHeat(context.Background(), "1234567-1", []ReadingValue{{MeterID: "m1", Value: "14"}}, newCabinetClient); res.Status != "confirmed" || !hitAddPok || !hitAddPok2 || !hitAddPok3 {
+		t.Fatalf("new cabinet flow failed: %+v flags=%v,%v,%v", res, hitAddPok, hitAddPok2, hitAddPok3)
+	}
+
+	// Off-origin form action must be rejected to prevent cookie/reading exfiltration.
+	if _, err := resolveHeatURL("https://evil.test/steal"); err == nil {
+		t.Fatal("expected resolveHeatURL to reject off-origin host")
+	}
+	if u, err := resolveHeatURL("/welcome/add_pok_2/"); err != nil || u != HeatOrigin+"/welcome/add_pok_2/" {
+		t.Fatalf("expected valid relative heat URL, got %q err=%v", u, err)
 	}
 }

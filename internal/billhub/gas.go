@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	GasOrigin   = "https://www.gazprom.kg"
-	GasEndpoint = "https://api.gazprom.kg/api/v1/facility/readings"
+	GasOrigin    = "https://www.gazprom.kg"
+	GasEndpoint  = "https://api.gazprom.kg/api/v1/facility/readings"
+	browserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
 var (
@@ -25,10 +26,17 @@ var (
 	reGasClientKey = regexp.MustCompile(`\("api-token","([^"\n]+)"\)`)
 	reNumericStr   = regexp.MustCompile(`^\d+(\.\d+)?$`)
 
-	gasBootMu    sync.Mutex
-	gasBootValue string
-	gasBootExp   time.Time
+	gasBootMu       sync.Mutex
+	gasBootValue    string
+	gasBootExp      time.Time
+	gasBootInflight *gasBootCall
 )
+
+type gasBootCall struct {
+	done chan struct{}
+	key  string
+	err  error
+}
 
 func ExtractGasPublicScript(html string) (string, error) {
 	m := reGasScript.FindStringSubmatch(html)
@@ -46,68 +54,97 @@ func ExtractGasPublicClientKey(script string) (string, error) {
 	return m[1], nil
 }
 
-func gasBootstrap(ctx context.Context, client HTTPDoer) (string, error) {
-	useCache := client == nil || client == NoRedirectHTTPClient
-	if client == nil {
-		client = NoRedirectHTTPClient
-	}
-	if useCache {
-		gasBootMu.Lock()
-		if gasBootValue != "" && gasBootExp.After(Now()) {
-			val := gasBootValue
-			gasBootMu.Unlock()
-			return val, nil
-		}
-		gasBootMu.Unlock()
-	}
-
-	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+func fetchGasBootstrapKey(ctx context.Context, client HTTPDoer) (string, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, ProviderHTTPTimeout)
 	defer cancel()
 	homeReq, err := http.NewRequestWithContext(reqCtx, http.MethodGet, GasOrigin+"/", nil)
 	if err != nil {
 		return "", err
 	}
+	homeReq.Header.Set("User-Agent", browserAgent)
+	homeReq.Header.Set("Accept", "text/html,application/xhtml+xml")
 	homeRes, err := client.Do(homeReq)
 	if err != nil {
 		return "", errors.New("Сайт поставщика недоступен.")
 	}
 	defer homeRes.Body.Close()
 	if homeRes.StatusCode < 200 || homeRes.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(homeRes.Body, MaxHTTPBodySmall))
 		return "", errors.New("Сайт поставщика недоступен.")
 	}
-	homeBytes, _ := io.ReadAll(io.LimitReader(homeRes.Body, 2<<20))
+	homeBytes, err := io.ReadAll(io.LimitReader(homeRes.Body, MaxHTTPBodyMedium))
+	if err != nil {
+		return "", errors.New("Сайт поставщика недоступен.")
+	}
 	scriptURL, err := ExtractGasPublicScript(string(homeBytes))
 	if err != nil {
 		return "", err
 	}
 
-	sCtx, sCancel := context.WithTimeout(ctx, 10*time.Second)
+	sCtx, sCancel := context.WithTimeout(ctx, ProviderHTTPTimeout)
 	defer sCancel()
 	scriptReq, err := http.NewRequestWithContext(sCtx, http.MethodGet, scriptURL, nil)
 	if err != nil {
 		return "", err
 	}
+	scriptReq.Header.Set("User-Agent", browserAgent)
+	scriptReq.Header.Set("Referer", GasOrigin+"/")
 	scriptRes, err := client.Do(scriptReq)
 	if err != nil {
 		return "", errors.New("Клиент поставщика недоступен.")
 	}
 	defer scriptRes.Body.Close()
 	if scriptRes.StatusCode < 200 || scriptRes.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(scriptRes.Body, MaxHTTPBodySmall))
 		return "", errors.New("Клиент поставщика недоступен.")
 	}
-	scriptBytes, _ := io.ReadAll(io.LimitReader(scriptRes.Body, 8<<20))
-	key, err := ExtractGasPublicClientKey(string(scriptBytes))
+	scriptBytes, err := io.ReadAll(io.LimitReader(scriptRes.Body, MaxHTTPBodyLarge))
 	if err != nil {
-		return "", err
+		return "", errors.New("Клиент поставщика недоступен.")
+	}
+	return ExtractGasPublicClientKey(string(scriptBytes))
+}
+
+func gasBootstrap(ctx context.Context, client HTTPDoer) (string, error) {
+	// Only use the shared cache + singleflight when using the default production client (client == nil).
+	// Avoids interface equality checks against arbitrary test doubles.
+	if client != nil {
+		return fetchGasBootstrapKey(ctx, client)
 	}
 
-	if useCache {
-		gasBootMu.Lock()
-		gasBootValue = key
-		gasBootExp = Now().Add(15 * time.Minute)
+	gasBootMu.Lock()
+	if gasBootValue != "" && gasBootExp.After(Now()) {
+		val := gasBootValue
 		gasBootMu.Unlock()
+		return val, nil
 	}
-	return key, nil
+	if inflight := gasBootInflight; inflight != nil {
+		gasBootMu.Unlock()
+		select {
+		case <-inflight.done:
+			return inflight.key, inflight.err
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	call := &gasBootCall{done: make(chan struct{})}
+	gasBootInflight = call
+	gasBootMu.Unlock()
+
+	key, err := fetchGasBootstrapKey(ctx, NoRedirectHTTPClient)
+
+	gasBootMu.Lock()
+	call.key = key
+	call.err = err
+	if err == nil && key != "" {
+		gasBootValue = key
+		gasBootExp = Now().Add(GasBootstrapCacheTTL)
+	}
+	gasBootInflight = nil
+	close(call.done)
+	gasBootMu.Unlock()
+
+	return key, err
 }
 
 type GasPayloadBody struct {
@@ -185,9 +222,6 @@ func SendGas(ctx context.Context, account, reading string, client HTTPDoer) Prov
 	if err != nil {
 		return ProviderResult{Status: "rejected", Detail: err.Error()}
 	}
-	if client == nil {
-		client = NoRedirectHTTPClient
-	}
 	key, err := gasBootstrap(ctx, client)
 	if err != nil {
 		return ProviderResult{
@@ -195,15 +229,21 @@ func SendGas(ctx context.Context, account, reading string, client HTTPDoer) Prov
 			Detail: "Не удалось загрузить официальный клиент. Показания не отправлялись.",
 		}
 	}
+	if client == nil {
+		client = NoRedirectHTTPClient
+	}
 	payloadBytes, _ := json.Marshal(body)
-	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	reqCtx, cancel := context.WithTimeout(ctx, ProviderHTTPTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, GasEndpoint, bytes.NewReader(payloadBytes))
 	if err != nil {
 		return ProviderResult{Status: "unknown", Detail: "Ответ не получен. Запрос мог быть принят; проверьте сайт Газпрома. Автоповтор выключен."}
 	}
+	req.Header.Set("User-Agent", browserAgent)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", GasOrigin)
+	req.Header.Set("Referer", GasOrigin+"/")
 	req.Header.Set("Lang", "ru")
 	req.Header.Set("api-token", key)
 

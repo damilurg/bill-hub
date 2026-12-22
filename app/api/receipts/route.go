@@ -15,7 +15,7 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw map[string]any
-	if err := billhub.ReadJSON(r, 2_000_000, &raw); err != nil {
+	if err := billhub.ReadJSON(r, billhub.MaxReceiptJSONBodyBytes, &raw); err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
@@ -25,14 +25,14 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nowISO := billhub.Now().UTC().Format(time.RFC3339Nano)
-	saved, err := billhub.UpsertReceipt(owner, receipt, nowISO)
+	saved, err := billhub.UpsertReceipt(r.Context(), owner, receipt, nowISO)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
-	billhub.WriteJSON(w, http.StatusOK, map[string]any{
-		"ok":      true,
-		"receipt": saved,
+	billhub.WriteJSON(w, http.StatusOK, billhub.SaveReceiptResponse{
+		OK:      true,
+		Receipt: saved,
 	})
 }
 
@@ -42,10 +42,8 @@ func DELETE(w http.ResponseWriter, r *http.Request) {
 		billhub.WriteError(w, err)
 		return
 	}
-	var input struct {
-		ID string `json:"id"`
-	}
-	if err := billhub.ReadJSON(r, 20000, &input); err != nil {
+	var input billhub.DeleteReceiptRequest
+	if err := billhub.ReadJSON(r, billhub.MaxSmallJSONBodyBytes, &input); err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
@@ -54,7 +52,7 @@ func DELETE(w http.ResponseWriter, r *http.Request) {
 		billhub.WriteError(w, &billhub.ValidationError{Message: "Укажите идентификатор квитанции."})
 		return
 	}
-	deleted, err := billhub.DeleteReceipt(owner, id)
+	deleted, err := billhub.DeleteReceipt(r.Context(), owner, id)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
@@ -63,8 +61,8 @@ func DELETE(w http.ResponseWriter, r *http.Request) {
 		billhub.WriteError(w, &billhub.ValidationError{Message: "Квитанция не найдена."})
 		return
 	}
-	billhub.WriteJSON(w, http.StatusOK, map[string]any{
-		"ok":      true,
-		"deleted": id,
+	billhub.WriteJSON(w, http.StatusOK, billhub.DeleteReceiptResponse{
+		OK:      true,
+		Deleted: id,
 	})
 }

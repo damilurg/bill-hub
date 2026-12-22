@@ -1,6 +1,7 @@
 package route
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/damilurg/bill-hub/internal/billhub"
@@ -9,16 +10,18 @@ import (
 const MaxDuration = 30
 
 type sqlSubmissionStore struct {
+	ctx     context.Context
 	owner   string
 	version string
 }
 
 func (s sqlSubmissionStore) Claim(id string) (bool, error) {
-	return billhub.ClaimReadingSubmission(s.owner, id, s.version)
+	return billhub.ClaimReadingSubmission(s.ctx, s.owner, id, s.version)
 }
 
 func (s sqlSubmissionStore) Finish(id string, res billhub.ProviderResult) error {
-	return billhub.FinishReadingSubmission(s.owner, id, res)
+	// Use WithoutCancel so a client disconnect after the provider accepted readings does not abort persisting the result.
+	return billhub.FinishReadingSubmission(context.WithoutCancel(s.ctx), s.owner, id, res)
 }
 
 func POST(w http.ResponseWriter, r *http.Request) {
@@ -33,18 +36,14 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !cfg.Live {
-		billhub.WriteJSON(w, http.StatusUnprocessableEntity, map[string]string{
-			"error": "Передача поставщикам отключена в настройках сервера.",
+		billhub.WriteJSON(w, http.StatusUnprocessableEntity, billhub.ErrorResponse{
+			Error: "Передача поставщикам отключена в настройках сервера.",
 		})
 		return
 	}
 
-	var input struct {
-		Confirmed bool   `json:"confirmed"`
-		ID        string `json:"id"`
-		Version   string `json:"version"`
-	}
-	if err := billhub.ReadJSON(r, 20000, &input); err != nil {
+	var input billhub.SubmitReadingRequest
+	if err := billhub.ReadJSON(r, billhub.MaxSmallJSONBodyBytes, &input); err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
@@ -53,13 +52,14 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rec, err := billhub.GetReadingByID(owner, input.ID)
+	ctx := r.Context()
+	rec, err := billhub.GetReadingByID(ctx, owner, input.ID)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
 	if rec == nil {
-		billhub.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Запись не найдена."})
+		billhub.WriteJSON(w, http.StatusNotFound, billhub.ErrorResponse{Error: "Запись не найдена."})
 		return
 	}
 	if rec.Period != billhub.BishkekPeriod(billhub.Now()) {
@@ -68,11 +68,10 @@ func POST(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var sendFn func() (billhub.ProviderResult, error)
-	ctx := r.Context()
 
 	switch rec.Provider {
 	case "gas":
-		if billhub.BishkekDay(billhub.Now()) < 10 {
+		if billhub.BishkekDay(billhub.Now()) < billhub.GasOpenWindowStartDay {
 			billhub.WriteError(w, &billhub.ValidationError{
 				Message: "Официальная форма газа открывается с 10 числа; рекомендуемый срок — 15–30.",
 			})
@@ -91,7 +90,7 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		}
 
 	case "water":
-		acc, err := billhub.GetAccount(owner, "water")
+		acc, err := billhub.GetAccount(ctx, owner, "water")
 		if err != nil {
 			billhub.WriteError(w, err)
 			return
@@ -129,11 +128,12 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		}
 
 	default:
-		billhub.WriteJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "Неизвестный поставщик."})
+		billhub.WriteJSON(w, http.StatusUnprocessableEntity, billhub.ErrorResponse{Error: "Неизвестный поставщик."})
 		return
 	}
 
-	result, err := billhub.DispatchOnce(rec.ID, sqlSubmissionStore{owner: owner, version: input.Version}, sendFn)
+	store := sqlSubmissionStore{ctx: ctx, owner: owner, version: input.Version}
+	result, err := billhub.DispatchOnce(rec.ID, store, sendFn)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return

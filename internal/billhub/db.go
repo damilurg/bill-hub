@@ -1,13 +1,13 @@
 package billhub
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
 	"strings"
 	"sync"
-	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -36,18 +36,16 @@ func GetDB() (*sql.DB, error) {
 	if cachedDB != nil && cachedURL == connStr {
 		return cachedDB, nil
 	}
-	if cachedDB != nil {
-		_ = cachedDB.Close()
-		cachedDB = nil
-		cachedURL = ""
-	}
 	db, err := sql.Open("pgx", connStr)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(10)
-	db.SetMaxIdleConns(5)
-	db.SetConnMaxLifetime(30 * time.Minute)
+	db.SetMaxOpenConns(DBMaxOpenConns)
+	db.SetMaxIdleConns(DBMaxIdleConns)
+	db.SetConnMaxLifetime(DBConnMaxLifetime)
+	db.SetConnMaxIdleTime(DBConnMaxIdleTime)
+	// Avoid closing an older pool abruptly while concurrent requests may still hold it;
+	// explicit cleanup happens via ResetDBForTests or process shutdown.
 	cachedDB = db
 	cachedURL = connStr
 	return db, nil
@@ -64,12 +62,44 @@ func ResetDBForTests() {
 	}
 }
 
-func HealthCheck() error {
+// WithTx executes fn inside a PostgreSQL transaction and guarantees rollback on error or panic.
+func WithTx(ctx context.Context, opts *sql.TxOptions, fn func(tx *sql.Tx) error) error {
 	db, err := GetDB()
 	if err != nil {
 		return err
 	}
-	rows, err := db.Query(`SELECT id FROM utility_accounts LIMIT 1`)
+	tx, err := db.BeginTx(ctx, opts)
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	return nil
+}
+
+type queryExecutor interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func HealthCheck(ctx context.Context) error {
+	db, err := GetDB()
+	if err != nil {
+		return err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id FROM utility_accounts LIMIT 1`)
 	if err != nil {
 		return err
 	}
@@ -83,12 +113,9 @@ func HealthCheck() error {
 	return rows.Err()
 }
 
-func ListAccounts(owner string, includeID bool) ([]Account, error) {
-	db, err := GetDB()
-	if err != nil {
-		return nil, err
-	}
-	rows, err := db.Query(
+func listAccountsWith(ctx context.Context, q queryExecutor, owner string, includeID bool) ([]Account, error) {
+	rows, err := q.QueryContext(
+		ctx,
 		`SELECT id, provider, account, meters, updated FROM utility_accounts WHERE owner = $1`,
 		owner,
 	)
@@ -120,13 +147,22 @@ func ListAccounts(owner string, includeID bool) ([]Account, error) {
 	return out, rows.Err()
 }
 
-func GetAccount(owner, provider string) (*Account, error) {
+func ListAccounts(ctx context.Context, owner string, includeID bool) ([]Account, error) {
+	db, err := GetDB()
+	if err != nil {
+		return nil, err
+	}
+	return listAccountsWith(ctx, db, owner, includeID)
+}
+
+func GetAccount(ctx context.Context, owner, provider string) (*Account, error) {
 	db, err := GetDB()
 	if err != nil {
 		return nil, err
 	}
 	var id, accNum, metersJSON, updated string
-	err = db.QueryRow(
+	err = db.QueryRowContext(
+		ctx,
 		`SELECT id, account, meters, updated FROM utility_accounts WHERE owner = $1 AND provider = $2`,
 		owner, provider,
 	).Scan(&id, &accNum, &metersJSON, &updated)
@@ -149,7 +185,7 @@ func GetAccount(owner, provider string) (*Account, error) {
 	}, nil
 }
 
-func UpsertAccount(owner string, a Account, updated string) error {
+func UpsertAccount(ctx context.Context, owner string, a Account, updated string) error {
 	db, err := GetDB()
 	if err != nil {
 		return err
@@ -158,7 +194,8 @@ func UpsertAccount(owner string, a Account, updated string) error {
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(
+	_, err = db.ExecContext(
+		ctx,
 		`INSERT INTO utility_accounts (id, owner, provider, account, meters, updated)
 		 VALUES ($1, $2, $3, $4, $5, $6)
 		 ON CONFLICT (owner, provider) DO UPDATE SET
@@ -170,12 +207,9 @@ func UpsertAccount(owner string, a Account, updated string) error {
 	return err
 }
 
-func ListReadings(owner string) ([]Reading, error) {
-	db, err := GetDB()
-	if err != nil {
-		return nil, err
-	}
-	rows, err := db.Query(
+func listReadingsWith(ctx context.Context, q queryExecutor, owner string) ([]Reading, error) {
+	rows, err := q.QueryContext(
+		ctx,
 		`SELECT id, provider, account, period, "values", status, detail, created FROM utility_readings WHERE owner = $1`,
 		owner,
 	)
@@ -198,14 +232,23 @@ func ListReadings(owner string) ([]Reading, error) {
 	return out, rows.Err()
 }
 
-func GetLastConfirmedReading(owner, provider, account, period string) (*Reading, error) {
+func ListReadings(ctx context.Context, owner string) ([]Reading, error) {
+	db, err := GetDB()
+	if err != nil {
+		return nil, err
+	}
+	return listReadingsWith(ctx, db, owner)
+}
+
+func GetLastConfirmedReading(ctx context.Context, owner, provider, account, period string) (*Reading, error) {
 	db, err := GetDB()
 	if err != nil {
 		return nil, err
 	}
 	var r Reading
 	var valuesJSON string
-	err = db.QueryRow(
+	err = db.QueryRowContext(
+		ctx,
 		`SELECT id, provider, account, period, "values", status, detail, created
 		 FROM utility_readings
 		 WHERE owner = $1 AND provider = $2 AND account = $3 AND status = 'confirmed' AND period <= $4
@@ -225,7 +268,7 @@ func GetLastConfirmedReading(owner, provider, account, period string) (*Reading,
 	return &r, nil
 }
 
-func UpsertReadingDraft(owner, provider, account, period string, values []ReadingValue, created string) (bool, error) {
+func UpsertReadingDraft(ctx context.Context, owner, provider, account, period string, values []ReadingValue, created string) (bool, error) {
 	db, err := GetDB()
 	if err != nil {
 		return false, err
@@ -235,7 +278,8 @@ func UpsertReadingDraft(owner, provider, account, period string, values []Readin
 		return false, err
 	}
 	var returnedID string
-	err = db.QueryRow(
+	err = db.QueryRowContext(
+		ctx,
 		`INSERT INTO utility_readings (id, owner, provider, account, period, "values", status, detail, created)
 		 VALUES ($1, $2, $3, $4, $5, $6, 'draft', 'Сохранено у вас. Поставщику не отправлено.', $7)
 		 ON CONFLICT (owner, provider, period) DO UPDATE SET
@@ -257,14 +301,15 @@ func UpsertReadingDraft(owner, provider, account, period string, values []Readin
 	return returnedID != "", nil
 }
 
-func GetReadingByID(owner, id string) (*Reading, error) {
+func GetReadingByID(ctx context.Context, owner, id string) (*Reading, error) {
 	db, err := GetDB()
 	if err != nil {
 		return nil, err
 	}
 	var r Reading
 	var valuesJSON string
-	err = db.QueryRow(
+	err = db.QueryRowContext(
+		ctx,
 		`SELECT id, provider, account, period, "values", status, detail, created
 		 FROM utility_readings
 		 WHERE owner = $1 AND id = $2`,
@@ -282,13 +327,14 @@ func GetReadingByID(owner, id string) (*Reading, error) {
 	return &r, nil
 }
 
-func ClaimReadingSubmission(owner, id, version string) (bool, error) {
+func ClaimReadingSubmission(ctx context.Context, owner, id, version string) (bool, error) {
 	db, err := GetDB()
 	if err != nil {
 		return false, err
 	}
 	var returnedID string
-	err = db.QueryRow(
+	err = db.QueryRowContext(
+		ctx,
 		`UPDATE utility_readings
 		 SET status = 'sending', detail = 'Запрос отправляется. Не повторяйте его до проверки результата.'
 		 WHERE id = $1 AND owner = $2 AND created = $3 AND status IN ('draft', 'blocked', 'rejected')
@@ -304,18 +350,25 @@ func ClaimReadingSubmission(owner, id, version string) (bool, error) {
 	return returnedID != "", nil
 }
 
-func FinishReadingSubmission(owner, id string, res ProviderResult) error {
+func FinishReadingSubmission(ctx context.Context, owner, id string, res ProviderResult) error {
 	db, err := GetDB()
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(
+	execRes, err := db.ExecContext(
+		ctx,
 		`UPDATE utility_readings
 		 SET status = $1, detail = $2
 		 WHERE id = $3 AND owner = $4 AND status = 'sending'`,
 		res.Status, res.Detail, id, owner,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if rows, rErr := execRes.RowsAffected(); rErr == nil && rows == 0 {
+		Logger.Warn("finish_submission_no_rows", "reading_id", id, "status", res.Status)
+	}
+	return nil
 }
 
 func scanReceipt(scanner interface {
@@ -354,18 +407,25 @@ func scanReceipt(scanner interface {
 	return r, nil
 }
 
-func ListReceipts(owner string) ([]Receipt, error) {
-	db, err := GetDB()
-	if err != nil {
-		return nil, err
+const receiptSelectCols = `id, period, category, title, account, amount, paid_amount, status,
+	due_date, paid_date, items, file_name, file_data,
+	payment_method, transaction_id, paid_file_name, paid_file_data,
+	notes, created, updated`
+
+// receiptMetaSelectCols omits heavy base64 PDF blobs for matching and deduplication queries.
+const receiptMetaSelectCols = `id, period, category, title, account, amount, paid_amount, status,
+	due_date, paid_date, items, file_name, '',
+	payment_method, transaction_id, paid_file_name, '',
+	notes, created, updated`
+
+func listReceiptsWith(ctx context.Context, q queryExecutor, owner string, includeFiles bool) ([]Receipt, error) {
+	cols := receiptMetaSelectCols
+	if includeFiles {
+		cols = receiptSelectCols
 	}
-	rows, err := db.Query(
-		`SELECT id, period, category, title, account, amount, paid_amount, status,
-		        due_date, paid_date, items, file_name, file_data,
-		        payment_method, transaction_id, paid_file_name, paid_file_data,
-		        notes, created, updated
-		 FROM utility_receipts
-		 WHERE owner = $1`,
+	rows, err := q.QueryContext(
+		ctx,
+		`SELECT `+cols+` FROM utility_receipts WHERE owner = $1`,
 		owner,
 	)
 	if err != nil {
@@ -383,18 +443,33 @@ func ListReceipts(owner string) ([]Receipt, error) {
 	return out, rows.Err()
 }
 
-func GetReceiptByKey(owner, period, category, account string) (*Receipt, error) {
+func ListReceipts(ctx context.Context, owner string) ([]Receipt, error) {
 	db, err := GetDB()
 	if err != nil {
 		return nil, err
 	}
-	row := db.QueryRow(
-		`SELECT id, period, category, title, account, amount, paid_amount, status,
-		        due_date, paid_date, items, file_name, file_data,
-		        payment_method, transaction_id, paid_file_name, paid_file_data,
-		        notes, created, updated
+	return listReceiptsWith(ctx, db, owner, true)
+}
+
+// ListReceiptsMeta returns receipt metadata without base64 file payloads to avoid excessive memory usage.
+func ListReceiptsMeta(ctx context.Context, owner string) ([]Receipt, error) {
+	db, err := GetDB()
+	if err != nil {
+		return nil, err
+	}
+	return listReceiptsWith(ctx, db, owner, false)
+}
+
+func getReceiptByKeyWith(ctx context.Context, q queryExecutor, owner, period, category, account string, forUpdate bool) (*Receipt, error) {
+	suffix := ""
+	if forUpdate {
+		suffix = " FOR UPDATE"
+	}
+	row := q.QueryRowContext(
+		ctx,
+		`SELECT `+receiptSelectCols+`
 		 FROM utility_receipts
-		 WHERE owner = $1 AND period = $2 AND category = $3 AND account = $4`,
+		 WHERE owner = $1 AND period = $2 AND category = $3 AND account = $4`+suffix,
 		owner, period, category, account,
 	)
 	r, err := scanReceipt(row)
@@ -407,11 +482,15 @@ func GetReceiptByKey(owner, period, category, account string) (*Receipt, error) 
 	return &r, nil
 }
 
-func UpsertReceipt(owner string, r Receipt, nowISO string) (Receipt, error) {
+func GetReceiptByKey(ctx context.Context, owner, period, category, account string) (*Receipt, error) {
 	db, err := GetDB()
 	if err != nil {
-		return Receipt{}, err
+		return nil, err
 	}
+	return getReceiptByKeyWith(ctx, db, owner, period, category, account, false)
+}
+
+func upsertReceiptWith(ctx context.Context, q queryExecutor, owner string, r Receipt, nowISO string) (Receipt, error) {
 	itemsJSON, err := json.Marshal(r.Items)
 	if err != nil {
 		return Receipt{}, err
@@ -420,7 +499,8 @@ func UpsertReceipt(owner string, r Receipt, nowISO string) (Receipt, error) {
 	if created == "" {
 		created = nowISO
 	}
-	row := db.QueryRow(
+	row := q.QueryRowContext(
+		ctx,
 		`INSERT INTO utility_receipts (
 		   id, owner, period, category, title, account, amount, paid_amount, status,
 		   due_date, paid_date, items, file_name, file_data,
@@ -443,10 +523,7 @@ func UpsertReceipt(owner string, r Receipt, nowISO string) (Receipt, error) {
 		   paid_file_data = EXCLUDED.paid_file_data,
 		   notes = EXCLUDED.notes,
 		   updated = EXCLUDED.updated
-		 RETURNING id, period, category, title, account, amount, paid_amount, status,
-		           due_date, paid_date, items, file_name, file_data,
-		           payment_method, transaction_id, paid_file_name, paid_file_data,
-		           notes, created, updated`,
+		 RETURNING `+receiptSelectCols,
 		r.ID, owner, r.Period, r.Category, r.Title, r.Account, r.Amount, r.PaidAmount, r.Status,
 		r.DueDate, r.PaidDate, string(itemsJSON), r.FileName, r.FileData,
 		r.PaymentMethod, r.TransactionID, r.PaidFileName, r.PaidFileData,
@@ -455,13 +532,150 @@ func UpsertReceipt(owner string, r Receipt, nowISO string) (Receipt, error) {
 	return scanReceipt(row)
 }
 
-func DeleteReceipt(owner, id string) (bool, error) {
+func UpsertReceipt(ctx context.Context, owner string, r Receipt, nowISO string) (Receipt, error) {
+	db, err := GetDB()
+	if err != nil {
+		return Receipt{}, err
+	}
+	return upsertReceiptWith(ctx, db, owner, r, nowISO)
+}
+
+// UpsertMergedReceiptTx atomically reads the existing receipt with FOR UPDATE, merges, and upserts.
+func UpsertMergedReceiptTx(ctx context.Context, owner string, incoming Receipt, nowISO string, merge func(incoming Receipt, existing *Receipt) Receipt) (Receipt, error) {
+	var saved Receipt
+	err := WithTx(ctx, nil, func(tx *sql.Tx) error {
+		existing, err := getReceiptByKeyWith(ctx, tx, owner, incoming.Period, incoming.Category, incoming.Account, true)
+		if err != nil {
+			return err
+		}
+		merged := merge(incoming, existing)
+		saved, err = upsertReceiptWith(ctx, tx, owner, merged, nowISO)
+		return err
+	})
+	return saved, err
+}
+
+// PDFReceiptWrite describes a single receipt write in an atomic PDF import bundle.
+type PDFReceiptWrite struct {
+	Receipt     Receipt
+	ReplaceByID string
+}
+
+// SavePDFReceiptsTx atomically replaces old account-mismatched rows and upserts all receipts from one PDF.
+func SavePDFReceiptsTx(ctx context.Context, owner string, writes []PDFReceiptWrite, nowISO string) ([]Receipt, error) {
+	saved := make([]Receipt, 0, len(writes))
+	err := WithTx(ctx, nil, func(tx *sql.Tx) error {
+		for _, w := range writes {
+			if w.ReplaceByID != "" {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM utility_receipts WHERE owner = $1 AND id = $2`, owner, w.ReplaceByID); err != nil {
+					return err
+				}
+			}
+			rec, err := upsertReceiptWith(ctx, tx, owner, w.Receipt, nowISO)
+			if err != nil {
+				return err
+			}
+			saved = append(saved, rec)
+		}
+		return nil
+	})
+	return saved, err
+}
+
+// ApplyPaymentToMatchingReceiptTx locks the owner's receipts inside a transaction, enforces
+// idempotency by transaction_id, matches the best open receipt, and persists the payment.
+func ApplyPaymentToMatchingReceiptTx(ctx context.Context, owner string, pay ParsedPaymentReceipt, paidFileName, paidFileData, nowISO string) (*Receipt, bool, error) {
+	var saved *Receipt
+	var alreadyApplied bool
+
+	err := WithTx(ctx, nil, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(
+			ctx,
+			`SELECT `+receiptSelectCols+` FROM utility_receipts WHERE owner = $1 FOR UPDATE`,
+			owner,
+		)
+		if err != nil {
+			return err
+		}
+		candidates := make([]Receipt, 0)
+		for rows.Next() {
+			r, scanErr := scanReceipt(rows)
+			if scanErr != nil {
+				_ = rows.Close()
+				return scanErr
+			}
+			candidates = append(candidates, r)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		_ = rows.Close()
+
+		// Idempotency guard: if a receipt already recorded this exact transaction ID, do not double-apply.
+		if pay.TransactionID != "" {
+			for i := range candidates {
+				if strings.EqualFold(candidates[i].TransactionID, pay.TransactionID) {
+					c := candidates[i]
+					saved = &c
+					alreadyApplied = true
+					return nil
+				}
+			}
+		}
+
+		matched := MatchPaymentToReceipt(pay, candidates)
+		if matched == nil {
+			return nil
+		}
+		updated, err := ApplyPaymentToReceipt(*matched, pay, paidFileName, paidFileData)
+		if err != nil {
+			return err
+		}
+		res, err := upsertReceiptWith(ctx, tx, owner, updated, nowISO)
+		if err != nil {
+			return err
+		}
+		saved = &res
+		return nil
+	})
+	return saved, alreadyApplied, err
+}
+
+// ExportSnapshot reads accounts, readings, and receipts from a single repeatable-read snapshot.
+func ExportSnapshot(ctx context.Context, owner string) ([]Account, []Reading, []Receipt, error) {
+	var (
+		accounts []Account
+		readings []Reading
+		receipts []Receipt
+	)
+	err := WithTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	}, func(tx *sql.Tx) error {
+		var txErr error
+		accounts, txErr = listAccountsWith(ctx, tx, owner, true)
+		if txErr != nil {
+			return txErr
+		}
+		readings, txErr = listReadingsWith(ctx, tx, owner)
+		if txErr != nil {
+			return txErr
+		}
+		receipts, txErr = listReceiptsWith(ctx, tx, owner, true)
+		return txErr
+	})
+	return accounts, readings, receipts, err
+}
+
+func DeleteReceipt(ctx context.Context, owner, id string) (bool, error) {
 	db, err := GetDB()
 	if err != nil {
 		return false, err
 	}
 	var deletedID string
-	err = db.QueryRow(
+	err = db.QueryRowContext(
+		ctx,
 		`DELETE FROM utility_receipts WHERE owner = $1 AND id = $2 RETURNING id`,
 		owner, id,
 	).Scan(&deletedID)

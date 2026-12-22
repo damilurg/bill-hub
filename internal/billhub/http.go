@@ -66,7 +66,7 @@ func Identity(r *http.Request, mutate bool) (string, error) {
 
 func ReadJSON(r *http.Request, limit int64, dst any) error {
 	if limit <= 0 {
-		limit = 20000
+		limit = MaxSmallJSONBodyBytes
 	}
 	if r.ContentLength > limit {
 		return &ValidationError{Message: "Слишком большой запрос."}
@@ -127,5 +127,7 @@ func WriteError(w http.ResponseWriter, err error) {
 		WriteProblem(w, http.StatusBadRequest, valErr.Message)
 		return
 	}
+	reqID := EnsureRequestID(w, nil)
+	Logger.Error("api_internal_error", "request_id", reqID, "error", err.Error())
 	WriteProblem(w, http.StatusInternalServerError, "Операция не завершена. Обновите историю перед повтором.")
 }

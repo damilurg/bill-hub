@@ -51,8 +51,8 @@ func TestSyncMydomReceiptFallbackAndLiveMock(t *testing.T) {
 		t.Fatalf("unexpected fallback result: %+v", res)
 	}
 	amt, err := strconv.ParseFloat(res.Receipt.Amount, 64)
-	if err != nil || amt <= 0 {
-		t.Fatalf("expected positive amount, got %q", res.Receipt.Amount)
+	if err != nil || amt < 0 {
+		t.Fatalf("expected valid non-negative amount, got %q", res.Receipt.Amount)
 	}
 	if !strings.HasPrefix(res.Receipt.FileData, "data:image/svg+xml") {
 		t.Fatalf("expected SVG fileData")

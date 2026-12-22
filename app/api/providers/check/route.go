@@ -16,7 +16,8 @@ func GET(w http.ResponseWriter, r *http.Request) {
 		billhub.WriteError(w, err)
 		return
 	}
-	accounts, err := billhub.ListAccounts(owner, false)
+	ctx := r.Context()
+	accounts, err := billhub.ListAccounts(ctx, owner, false)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
@@ -34,7 +35,6 @@ func GET(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ctx := r.Context()
 	var (
 		wg       sync.WaitGroup
 		waterRes billhub.WaterInquiryResult
@@ -68,40 +68,40 @@ func GET(w http.ResponseWriter, r *http.Request) {
 	}
 	wg.Wait()
 
-	elecChannel := map[string]any{
-		"ok":       elecAcc != "",
-		"account":  elecAcc,
-		"provider": "electricity",
-		"status":   "blocked",
-		"detail":   "Лицевой счёт НЭСК не настроен.",
+	elecChannel := billhub.ElectricityChannelStatus{
+		OK:       elecAcc != "",
+		Account:  elecAcc,
+		Provider: "electricity",
+		Status:   "blocked",
+		Detail:   "Лицевой счёт НЭСК не настроен.",
 	}
 	if elecAcc != "" {
-		elecChannel["status"] = "active"
-		elecChannel["detail"] = "ОАО «НЭСК» (Бишкекский энергосбыт): умный счётчик АСКУЭ активен, телеметрия поступает автоматически."
+		elecChannel.Status = "active"
+		elecChannel.Detail = "ОАО «НЭСК» (Бишкекский энергосбыт): умный счётчик АСКУЭ активен, телеметрия поступает автоматически."
 	}
 
-	billhub.WriteJSON(w, http.StatusOK, map[string]any{
-		"ok":        true,
-		"timestamp": billhub.Now().UTC().Format(time.RFC3339Nano),
-		"channels": map[string]any{
-			"water": map[string]any{
-				"name":     "Бишкекводоканал",
-				"provider": "water",
-				"ok":       waterRes.OK,
-				"account":  waterRes.Account,
-				"address":  waterRes.Address,
-				"meters":   waterRes.Meters,
-				"detail":   waterRes.Detail,
+	billhub.WriteJSON(w, http.StatusOK, billhub.ProviderChannelsResponse{
+		OK:        true,
+		Timestamp: billhub.Now().UTC().Format(time.RFC3339Nano),
+		Channels: billhub.ProviderChannelsMap{
+			Water: billhub.WaterChannelStatus{
+				Name:     "Бишкекводоканал",
+				Provider: "water",
+				OK:       waterRes.OK,
+				Account:  waterRes.Account,
+				Address:  waterRes.Address,
+				Meters:   waterRes.Meters,
+				Detail:   waterRes.Detail,
 			},
-			"gas": map[string]any{
-				"name":     "Газпром Кыргызстан",
-				"provider": "gas",
-				"ok":       gasRes.OK,
-				"account":  gasRes.Account,
-				"status":   gasRes.Status,
-				"detail":   gasRes.Detail,
+			Gas: billhub.GasChannelStatus{
+				Name:     "Газпром Кыргызстан",
+				Provider: "gas",
+				OK:       gasRes.OK,
+				Account:  gasRes.Account,
+				Status:   gasRes.Status,
+				Detail:   gasRes.Detail,
 			},
-			"electricity": elecChannel,
+			Electricity: elecChannel,
 		},
 	})
 }

@@ -167,22 +167,23 @@ func TestAtomicSubmissionClaimAndPostgresCRUD(t *testing.T) {
 	NowFunc = func() time.Time { return now }
 	t.Cleanup(func() { NowFunc = time.Now })
 
+	ctx := context.Background()
 	acc := Account{
 		Provider: "gas",
 		Account:  "000000001",
 		Meters:   []Meter{{ID: "foo-gas", Label: "Foo газ", Kind: "gas", Previous: "10"}},
 	}
-	if err := UpsertAccount("owner", acc, now.Format(time.RFC3339Nano)); err != nil {
+	if err := UpsertAccount(ctx, "owner", acc, now.Format(time.RFC3339Nano)); err != nil {
 		t.Fatalf("UpsertAccount: %v", err)
 	}
 	created := now.Format(time.RFC3339Nano)
-	ok, err := UpsertReadingDraft("owner", "gas", acc.Account, "2026-10", []ReadingValue{
+	ok, err := UpsertReadingDraft(ctx, "owner", "gas", acc.Account, "2026-10", []ReadingValue{
 		{MeterID: "foo-gas", Label: "Foo газ", Previous: "10", Value: "12", Unit: "м³"},
 	}, created)
 	if err != nil || !ok {
 		t.Fatalf("UpsertReadingDraft: ok=%v err=%v", ok, err)
 	}
-	list, err := ListReadings("owner")
+	list, err := ListReadings(ctx, "owner")
 	if err != nil || len(list) != 1 {
 		t.Fatalf("ListReadings: %d %v", len(list), err)
 	}
@@ -195,7 +196,7 @@ func TestAtomicSubmissionClaimAndPostgresCRUD(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			claimed, err := ClaimReadingSubmission("owner", rec.ID, rec.Created)
+			claimed, err := ClaimReadingSubmission(ctx, "owner", rec.ID, rec.Created)
 			if err != nil {
 				t.Errorf("ClaimReadingSubmission err: %v", err)
 				return
@@ -211,10 +212,10 @@ func TestAtomicSubmissionClaimAndPostgresCRUD(t *testing.T) {
 	if claimedCount != 1 {
 		t.Fatalf("expected exactly 1 concurrent claim, got %d", claimedCount)
 	}
-	if err := FinishReadingSubmission("owner", rec.ID, ProviderResult{Status: "confirmed", Detail: "ok"}); err != nil {
+	if err := FinishReadingSubmission(ctx, "owner", rec.ID, ProviderResult{Status: "confirmed", Detail: "ok"}); err != nil {
 		t.Fatalf("FinishReadingSubmission: %v", err)
 	}
-	overwritten, err := UpsertReadingDraft("owner", "gas", acc.Account, "2026-10", []ReadingValue{
+	overwritten, err := UpsertReadingDraft(ctx, "owner", "gas", acc.Account, "2026-10", []ReadingValue{
 		{MeterID: "foo-gas", Label: "Foo газ", Previous: "10", Value: "15", Unit: "м³"},
 	}, now.Add(time.Second).Format(time.RFC3339Nano))
 	if err != nil || overwritten {

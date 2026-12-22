@@ -12,18 +12,15 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		billhub.WriteError(w, err)
 		return
 	}
-	var input struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
-	if err := billhub.ReadJSON(r, 20000, &input); err != nil {
+	var input billhub.LoginRequest
+	if err := billhub.ReadJSON(r, billhub.MaxSmallJSONBodyBytes, &input); err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
 	if wait := billhub.DefaultLoginLimiter.Reserve(billhub.Now()); wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(wait))
-		billhub.WriteJSON(w, http.StatusTooManyRequests, map[string]string{
-			"error": "Слишком много попыток. Попробуйте через 15 минут.",
+		billhub.WriteJSON(w, http.StatusTooManyRequests, billhub.ErrorResponse{
+			Error: "Слишком много попыток. Попробуйте через 15 минут.",
 		})
 		return
 	}
@@ -33,8 +30,8 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		billhub.WriteJSON(w, http.StatusUnauthorized, map[string]string{
-			"error": "Неверный логин или пароль.",
+		billhub.WriteJSON(w, http.StatusUnauthorized, billhub.ErrorResponse{
+			Error: "Неверный логин или пароль.",
 		})
 		return
 	}
@@ -45,5 +42,5 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Set-Cookie", billhub.SessionCookie(token, false))
-	billhub.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	billhub.WriteJSON(w, http.StatusOK, billhub.OKResponse{OK: true})
 }

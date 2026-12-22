@@ -35,6 +35,10 @@ func BishkekDay(t time.Time) int {
 	return t.In(bishkekLoc).Day()
 }
 
+func BishkekDate(t time.Time) string {
+	return t.In(bishkekLoc).Format("2006-01-02")
+}
+
 func NewUUID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
@@ -266,7 +270,7 @@ func ValidateAccount(raw map[string]any) (Account, error) {
 	}
 
 	metersRaw, ok := raw["meters"].([]any)
-	if !ok || len(metersRaw) == 0 || len(metersRaw) > 12 || (provider == "gas" && len(metersRaw) != 1) {
+	if !ok || len(metersRaw) == 0 || len(metersRaw) > MaxAccountMeters || (provider == "gas" && len(metersRaw) != 1) {
 		return Account{}, &ValidationError{Message: "Добавьте счётчики. Для газа поддерживается один счётчик."}
 	}
 
@@ -283,7 +287,7 @@ func ValidateAccount(raw map[string]any) (Account, error) {
 		}
 		labelRaw, _ := anyToString(m["label"])
 		label := strings.TrimSpace(labelRaw)
-		if label == "" || len([]rune(label)) > 80 {
+		if label == "" || len([]rune(label)) > MaxMeterLabelRunes {
 			return Account{}, &ValidationError{Message: "Укажите название счётчика до 80 символов."}
 		}
 		kind, _ := anyToString(m["kind"])
@@ -401,7 +405,7 @@ func NormalizeMoney(input any) (string, error) {
 		return "", &ValidationError{Message: "Введите корректную сумму в сомах (например, 1450.50)."}
 	}
 	num, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsNaN(num) || math.IsInf(num, 0) || num < 0 || num > 10_000_000 {
+	if err != nil || math.IsNaN(num) || math.IsInf(num, 0) || num < 0 || num > MaxMoneyAmountSom {
 		return "", &ValidationError{Message: "Сумма должна быть в пределах от 0 до 10 000 000 сом."}
 	}
 	return fmt.Sprintf("%.2f", num), nil
@@ -442,13 +446,13 @@ func ValidateReceipt(raw map[string]any, now time.Time) (Receipt, error) {
 	}
 
 	titleRaw, _ := anyToString(raw["title"])
-	title := truncateRunes(titleRaw, 120)
+	title := truncateRunes(titleRaw, MaxReceiptTitleRunes)
 	if title == "" {
 		title = defaultTitle
 	}
 
 	accRaw, _ := anyToString(raw["account"])
-	account := truncateRunes(accRaw, 40)
+	account := truncateRunes(accRaw, MaxReceiptAccountRunes)
 
 	amount, err := NormalizeMoney(raw["amount"])
 	if err != nil {
@@ -488,8 +492,8 @@ func ValidateReceipt(raw map[string]any, now time.Time) (Receipt, error) {
 	items := make([]ReceiptItem, 0)
 	if list, ok := raw["items"].([]any); ok {
 		maxItems := len(list)
-		if maxItems > 40 {
-			maxItems = 40
+		if maxItems > MaxReceiptItems {
+			maxItems = MaxReceiptItems
 		}
 		for i := 0; i < maxItems; i++ {
 			m, _ := list[i].(map[string]any)
@@ -501,7 +505,7 @@ func ValidateReceipt(raw map[string]any, now time.Time) (Receipt, error) {
 				itemID = fmt.Sprintf("item_%d", i+1)
 			}
 			itemName, _ := anyToString(m["name"])
-			name := truncateRunes(itemName, 100)
+			name := truncateRunes(itemName, MaxReceiptItemName)
 			if name == "" {
 				name = "Услуга"
 			}
@@ -516,9 +520,9 @@ func ValidateReceipt(raw map[string]any, now time.Time) (Receipt, error) {
 				ID:     itemID,
 				Name:   name,
 				Amount: itemAmt,
-				Unit:   truncateRunes(unitRaw, 20),
-				Volume: truncateRunes(volRaw, 20),
-				Tariff: truncateRunes(tarRaw, 20),
+				Unit:   truncateRunes(unitRaw, MaxReceiptItemUnit),
+				Volume: truncateRunes(volRaw, MaxReceiptItemUnit),
+				Tariff: truncateRunes(tarRaw, MaxReceiptItemUnit),
 			})
 		}
 	}
@@ -532,16 +536,16 @@ func ValidateReceipt(raw map[string]any, now time.Time) (Receipt, error) {
 		Amount:        amount,
 		PaidAmount:    paidAmount,
 		Status:        status,
-		DueDate:       strField("dueDate", 10),
-		PaidDate:      strField("paidDate", 10),
+		DueDate:       strField("dueDate", MaxReceiptDateRunes),
+		PaidDate:      strField("paidDate", MaxReceiptDateRunes),
 		Items:         items,
-		FileName:      strField("fileName", 120),
+		FileName:      strField("fileName", MaxReceiptFileRunes),
 		FileData:      rawStr("fileData"),
-		PaymentMethod: strField("paymentMethod", 100),
-		TransactionID: strField("transactionId", 100),
-		PaidFileName:  strField("paidFileName", 120),
+		PaymentMethod: strField("paymentMethod", MaxReceiptMetaRunes),
+		TransactionID: strField("transactionId", MaxReceiptMetaRunes),
+		PaidFileName:  strField("paidFileName", MaxReceiptFileRunes),
 		PaidFileData:  rawStr("paidFileData"),
-		Notes:         strField("notes", 500),
+		Notes:         strField("notes", MaxReceiptNotesRunes),
 		Created:       rawStr("created"),
 		Updated:       rawStr("updated"),
 	}, nil

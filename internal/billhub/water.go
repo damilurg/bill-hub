@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const WaterOrigin = "https://voda.link.kg"
@@ -38,14 +37,10 @@ func stringifyAny(v any) string {
 	if v == nil {
 		return ""
 	}
-	switch val := v.(type) {
-	case string:
-		return val
-	case float64:
-		return strconv.FormatFloat(val, 'f', -1, 64)
-	default:
-		return fmt.Sprint(val)
+	if s, ok := anyToString(v); ok {
+		return s
 	}
+	return fmt.Sprint(v)
 }
 
 func MatchWaterValues(meters []WaterMeter, userValues []WaterUserValue) map[string]string {
@@ -124,6 +119,20 @@ func WaterPayload(account string, meters []WaterMeter, values map[string]string)
 
 var rePosInt = regexp.MustCompile(`^[1-9]\d*$`)
 
+func lookupIndexed(raw any, idx int) (string, bool) {
+	switch col := raw.(type) {
+	case []any:
+		if idx >= 0 && idx < len(col) {
+			return stringifyAny(col[idx]), true
+		}
+	case map[string]any:
+		if v, ok := col[strconv.Itoa(idx)]; ok {
+			return stringifyAny(v), true
+		}
+	}
+	return "", false
+}
+
 func WaterReceipt(input any, expected int) string {
 	r, ok := input.(map[string]any)
 	if !ok || expected < 1 {
@@ -137,24 +146,31 @@ func WaterReceipt(input any, expected int) string {
 	if result == nil {
 		return "unknown"
 	}
-	ids, _ := result["ID_ROW"].([]any)
-	inserts, _ := result["insert"].([]any)
-	updates, _ := result["update"].([]any)
-	if len(ids) != expected {
+	rawIDs := result["ID_ROW"]
+	var idCount int
+	switch v := rawIDs.(type) {
+	case []any:
+		idCount = len(v)
+	case map[string]any:
+		idCount = len(v)
+	}
+	if idCount != expected {
 		return "unknown"
 	}
-	seen := make(map[string]struct{}, len(ids))
-	for i, rawID := range ids {
-		s := stringifyAny(rawID)
-		if !rePosInt.MatchString(s) {
+	seen := make(map[string]struct{}, idCount)
+	for i := 0; i < idCount; i++ {
+		s, hasID := lookupIndexed(rawIDs, i)
+		if !hasID || !rePosInt.MatchString(s) {
 			return "unknown"
 		}
 		if _, dup := seen[s]; dup {
 			return "unknown"
 		}
 		seen[s] = struct{}{}
-		insOK := i < len(inserts) && stringifyAny(inserts[i]) == "1"
-		updOK := i < len(updates) && (stringifyAny(updates[i]) == "0" || stringifyAny(updates[i]) == "1")
+		insVal, hasIns := lookupIndexed(result["insert"], i)
+		updVal, hasUpd := lookupIndexed(result["update"], i)
+		insOK := hasIns && insVal == "1"
+		updOK := hasUpd && (updVal == "0" || updVal == "1")
 		if !insOK && !updOK {
 			return "unknown"
 		}
@@ -164,7 +180,7 @@ func WaterReceipt(input any, expected int) string {
 
 func postWaterJSON(ctx context.Context, client HTTPDoer, endpoint string, body any) (*http.Response, error) {
 	b, _ := json.Marshal(body)
-	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	reqCtx, cancel := context.WithTimeout(ctx, ProviderHTTPTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(b))
 	if err != nil {
@@ -182,6 +198,10 @@ type waterSession struct {
 type waterSessionError struct {
 	status string
 	detail string
+}
+
+func (e *waterSessionError) Error() string {
+	return e.detail
 }
 
 func loadWaterSession(ctx context.Context, account string, client HTTPDoer) (waterSession, *waterSessionError) {

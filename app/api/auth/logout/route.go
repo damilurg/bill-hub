@@ -12,5 +12,5 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Set-Cookie", billhub.SessionCookie("", true))
-	billhub.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	billhub.WriteJSON(w, http.StatusOK, billhub.OKResponse{OK: true})
 }

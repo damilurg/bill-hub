@@ -12,24 +12,32 @@ func GET(w http.ResponseWriter, r *http.Request) {
 		billhub.WriteError(w, err)
 		return
 	}
-	accounts, err := billhub.ListAccounts(owner, false)
+	ctx := r.Context()
+	accounts, err := billhub.ListAccounts(ctx, owner, false)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
-	readings, err := billhub.ListReadings(owner)
+	readings, err := billhub.ListReadings(ctx, owner)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
-	receipts, err := billhub.ListReceipts(owner)
+	receipts, err := billhub.ListReceipts(ctx, owner)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
-	billhub.WriteJSON(w, http.StatusOK, map[string]any{
-		"accounts": accounts,
-		"readings": readings,
-		"receipts": receipts,
+	integrations, err := billhub.ListIntegrations(ctx, owner, true)
+	if err != nil {
+		billhub.WriteError(w, err)
+		return
+	}
+	billhub.WriteJSON(w, http.StatusOK, billhub.StateResponse{
+		Accounts:     accounts,
+		Readings:     readings,
+		Receipts:     receipts,
+		Integrations: integrations,
+		EnvHints:     billhub.EnvIntegrationHints(),
 	})
 }

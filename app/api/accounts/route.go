@@ -14,7 +14,7 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw map[string]any
-	if err := billhub.ReadJSON(r, 20000, &raw); err != nil {
+	if err := billhub.ReadJSON(r, billhub.MaxSmallJSONBodyBytes, &raw); err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
@@ -24,9 +24,9 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated := billhub.Now().UTC().Format(time.RFC3339Nano)
-	if err := billhub.UpsertAccount(owner, acc, updated); err != nil {
+	if err := billhub.UpsertAccount(r.Context(), owner, acc, updated); err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
-	billhub.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	billhub.WriteJSON(w, http.StatusOK, billhub.OKResponse{OK: true})
 }

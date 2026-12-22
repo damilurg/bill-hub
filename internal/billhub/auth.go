@@ -10,21 +10,13 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/crypto/scrypt"
-)
-
-const (
-	CookieName     = "bill_hub_session"
-	SessionSeconds = 7 * 24 * 60 * 60
-	scryptN        = 32768
-	scryptR        = 8
-	scryptP        = 1
-	scryptKeyLen   = 64
 )
 
 var reBase64URL = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -41,7 +33,7 @@ func VerifyPassword(username, password string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if len(password) > 256 {
+	if len(password) > MaxPasswordLength {
 		return false, nil
 	}
 	parts := strings.Split(cfg.PasswordHash, ":")
@@ -97,7 +89,7 @@ func CreateSession(now time.Time) (string, error) {
 }
 
 func VerifySession(token string, now time.Time) (string, bool) {
-	if token == "" || len(token) > 2048 {
+	if token == "" || len(token) > MaxSessionTokenLength {
 		return "", false
 	}
 	pieces := strings.Split(token, ".")
@@ -124,7 +116,8 @@ func VerifySession(token string, now time.Time) (string, bool) {
 		return "", false
 	}
 	secs := now.Unix()
-	if p.V != 1 || p.Sub != "owner" || p.Iat > secs+30 || p.Exp <= secs || p.Exp-p.Iat != SessionSeconds {
+	// Allow small clock skew (+SessionClockSkewSeconds) and reject tampered lifetimes.
+	if p.V != 1 || p.Sub != "owner" || p.Iat > secs+SessionClockSkewSeconds || p.Exp <= secs || p.Exp-p.Iat != SessionSeconds {
 		return "", false
 	}
 	return "owner", true
@@ -138,16 +131,28 @@ func SessionFromRequest(r *http.Request) (string, bool) {
 	return VerifySession(c.Value, Now())
 }
 
+// HasValidWebhookToken performs a constant-time check of X-Webhook-Token against PAYMENT_WEBHOOK_TOKEN.
+func HasValidWebhookToken(r *http.Request) bool {
+	configured := strings.TrimSpace(os.Getenv("PAYMENT_WEBHOOK_TOKEN"))
+	provided := strings.TrimSpace(r.Header.Get("X-Webhook-Token"))
+	if configured == "" || provided == "" {
+		return false
+	}
+	return len(configured) == len(provided) &&
+		subtle.ConstantTimeCompare([]byte(configured), []byte(provided)) == 1
+}
+
 func SessionCookie(token string, clear bool) string {
-	cfg, _ := GetConfig()
+	cfg, err := GetConfig()
 	val := token
 	maxAge := SessionSeconds
 	if clear {
 		val = ""
 		maxAge = 0
 	}
+	// Fail closed: require Secure flag if configuration cannot be read.
 	secure := ""
-	if cfg.Secure {
+	if err != nil || cfg.Secure {
 		secure = "; Secure"
 	}
 	return fmt.Sprintf("%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d%s", CookieName, val, maxAge, secure)
@@ -167,9 +172,9 @@ func (l *LoginLimiter) Reserve(now time.Time) int {
 	defer l.mu.Unlock()
 	if !now.Before(l.until) {
 		l.attempts = 0
-		l.until = now.Add(15 * time.Minute)
+		l.until = now.Add(LoginLockoutWindow)
 	}
-	if l.attempts >= 8 {
+	if l.attempts >= LoginMaxAttempts {
 		secs := math.Ceil(l.until.Sub(now).Seconds())
 		if secs < 1 {
 			return 1

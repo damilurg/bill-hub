@@ -13,12 +13,8 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		billhub.WriteError(w, err)
 		return
 	}
-	var input struct {
-		Provider string         `json:"provider"`
-		Period   string         `json:"period"`
-		Values   map[string]any `json:"values"`
-	}
-	if err := billhub.ReadJSON(r, 20000, &input); err != nil {
+	var input billhub.SaveReadingRequest
+	if err := billhub.ReadJSON(r, billhub.MaxSmallJSONBodyBytes, &input); err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
@@ -32,7 +28,8 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		billhub.WriteError(w, err)
 		return
 	}
-	acc, err := billhub.GetAccount(owner, provider)
+	ctx := r.Context()
+	acc, err := billhub.GetAccount(ctx, owner, provider)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
@@ -42,7 +39,7 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	last, err := billhub.GetLastConfirmedReading(owner, provider, acc.Account, period)
+	last, err := billhub.GetLastConfirmedReading(ctx, owner, provider, acc.Account, period)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
@@ -71,16 +68,16 @@ func POST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created := billhub.Now().UTC().Format(time.RFC3339Nano)
-	saved, err := billhub.UpsertReadingDraft(owner, provider, acc.Account, period, values, created)
+	saved, err := billhub.UpsertReadingDraft(ctx, owner, provider, acc.Account, period, values, created)
 	if err != nil {
 		billhub.WriteError(w, err)
 		return
 	}
 	if !saved {
-		billhub.WriteJSON(w, http.StatusConflict, map[string]string{
-			"error": "Запись уже отправлялась. Сначала проверьте её статус; автоматическая перезапись выключена.",
+		billhub.WriteJSON(w, http.StatusConflict, billhub.ErrorResponse{
+			Error: "Запись уже отправлялась. Сначала проверьте её статус; автоматическая перезапись выключена.",
 		})
 		return
 	}
-	billhub.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "status": "draft"})
+	billhub.WriteJSON(w, http.StatusOK, billhub.SaveReadingResponse{OK: true, Status: "draft"})
 }

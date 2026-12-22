@@ -1,7 +1,9 @@
 package billhub
 
 import (
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -14,14 +16,64 @@ type HTTPDoer interface {
 	Do(req *http.Request) (*http.Response, error)
 }
 
-var (
-	DefaultHTTPClient HTTPDoer = &http.Client{
-		Timeout: 15 * time.Second,
+var Logger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+	Level: slog.LevelInfo,
+}))
+
+type loggingHTTPClient struct {
+	base *http.Client
+}
+
+func (c *loggingHTTPClient) Do(req *http.Request) (*http.Response, error) {
+	start := time.Now()
+	res, err := c.base.Do(req)
+	durMs := time.Since(start).Milliseconds()
+	method := ""
+	host := ""
+	path := ""
+	if req != nil {
+		method = req.Method
+		if req.URL != nil {
+			host = req.URL.Host
+			path = req.URL.Path
+		}
 	}
-	NoRedirectHTTPClient HTTPDoer = &http.Client{
-		Timeout: 15 * time.Second,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			return http.ErrUseLastResponse
+	if err != nil {
+		Logger.Warn("provider_http",
+			"method", method,
+			"host", host,
+			"path", path,
+			"duration_ms", durMs,
+			"error", err.Error(),
+		)
+		return nil, err
+	}
+	status := 0
+	if res != nil {
+		status = res.StatusCode
+	}
+	Logger.Info("provider_http",
+		"method", method,
+		"host", host,
+		"path", path,
+		"status", status,
+		"duration_ms", durMs,
+	)
+	return res, nil
+}
+
+var (
+	DefaultHTTPClient HTTPDoer = &loggingHTTPClient{
+		base: &http.Client{
+			Timeout: ProviderHTTPTimeout,
+		},
+	}
+	NoRedirectHTTPClient HTTPDoer = &loggingHTTPClient{
+		base: &http.Client{
+			Timeout: ProviderHTTPTimeout,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 		},
 	}
 )

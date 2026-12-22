@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const MydomOrigin = "https://batir.mydom.kg"
@@ -32,15 +31,16 @@ func formatPeriodLabel(period string) string {
 	return fmt.Sprintf("%s %s г.", monthName, parts[0])
 }
 
+var xmlEscaper = strings.NewReplacer(
+	"&", "&amp;",
+	"<", "&lt;",
+	">", "&gt;",
+	`"`, "&quot;",
+	"'", "&apos;",
+)
+
 func escapeXML(s string) string {
-	r := strings.NewReplacer(
-		"&", "&amp;",
-		"<", "&lt;",
-		">", "&gt;",
-		`"`, "&quot;",
-		"'", "&apos;",
-	)
-	return r.Replace(s)
+	return xmlEscaper.Replace(s)
 }
 
 func svgDataURI(svg string) string {
@@ -93,11 +93,11 @@ func CreateDefaultMydomItems() []ReceiptItem {
 		},
 		{
 			ID:     "mydom_internet_homeline",
-			Name:   "Интернет и ТВ (Homeline GPON 100 Мбит/с)",
-			Amount: "850.00",
+			Name:   "Интернет и ТВ (Homeline)",
+			Amount: "0.00",
 			Unit:   "мес.",
 			Volume: "1",
-			Tariff: "850.00",
+			Tariff: "0.00",
 		},
 	}
 }
@@ -298,8 +298,8 @@ func SyncMydomReceipt(ctx context.Context, account, token, period string, client
 		client = DefaultHTTPClient
 	}
 
-	if len(token) > 10 {
-		reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	if len(token) > MinMydomTokenLength {
+		reqCtx, cancel := context.WithTimeout(ctx, MydomHTTPTimeout)
 		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, MydomOrigin+"/api/v1/flats/invoices?period="+url.QueryEscape(period), nil)
 		if err == nil {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -309,7 +309,7 @@ func SyncMydomReceipt(ctx context.Context, account, token, period string, client
 				defer res.Body.Close()
 				if res.StatusCode >= 200 && res.StatusCode < 300 {
 					var data map[string]any
-					if err := json.NewDecoder(io.LimitReader(res.Body, 2<<20)).Decode(&data); err == nil && data != nil {
+					if err := json.NewDecoder(io.LimitReader(res.Body, MaxHTTPBodyMedium)).Decode(&data); err == nil && data != nil {
 						rawAmt := data["total"]
 						if rawAmt == nil {
 							rawAmt = data["amount"]
