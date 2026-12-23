@@ -27,3 +27,16 @@ export {
   type InternetProviderInfo,
 } from './domain';
 export { STATUS_LABELS, isReadingEditable, monthLabel, shiftMonth } from './period';
+export {
+  analyzeMonthlyReceipts,
+  buildReceiptFeed,
+  computeInternetStatus,
+  formatFeedDate,
+  formatSom,
+  isReceiptCoveredByUnified,
+  type InternetIntegrationSummary,
+  type InternetPaymentStatus,
+  type MonthlyReceiptsAnalysis,
+  type ReceiptFeedDayGroup,
+  type ReceiptFeedEntry,
+} from './receipt-summary';

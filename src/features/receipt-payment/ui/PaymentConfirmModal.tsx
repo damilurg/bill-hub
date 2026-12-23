@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import {
   Check,
   CheckCircle2,
+  CreditCard,
   Download,
   FileText,
   LoaderCircle,
@@ -131,6 +132,9 @@ export function PaymentConfirmModal({
   return (
     <Modal
       title={isCurrentlyPaid ? 'Статус оплаты квитанции' : 'Подтверждение фактической оплаты'}
+      subtitle={`${receipt.title} · ${receipt.amount} сом`}
+      icon={<CreditCard size={18} />}
+      size="md"
       onClose={onClose}
     >
       <div className="payment_modal_content">

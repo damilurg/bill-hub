@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { api, apiDelete } from '@/shared/api';
 import type { Locale } from '@/shared/config';
 import {
@@ -18,13 +19,76 @@ import type { ChannelsCheckData } from '@/features/channel-check';
 import type { InternetSettings, MydomSettings } from '@/features/provider-settings';
 import { createDemoSnapshot, DEMO_CHANNELS } from './demo';
 
-export type DashboardView = 'readings' | 'receipts' | 'history' | 'connections';
+export type DashboardView = 'readings' | 'receipts' | 'history' | 'connections' | 'profile';
+
+export const VIEW_PATHS: Record<DashboardView, string> = {
+  readings: '/',
+  receipts: '/receipts',
+  history: '/history',
+  connections: '/connections',
+  profile: '/profile',
+};
+
+const VIEW_ORDER: Record<DashboardView, number> = {
+  readings: 0,
+  receipts: 1,
+  history: 2,
+  connections: 3,
+  profile: 4,
+};
+
+export function transitionTypesFor(from: DashboardView, to: DashboardView): string[] {
+  if (from === to) return [];
+  return VIEW_ORDER[to] > VIEW_ORDER[from] ? ['nav-forward'] : ['nav-backward'];
+}
 
 export type InitialDashboardState = {
   accounts: Account[];
   readings: Reading[];
   receipts: Receipt[];
+  integrations?: {
+    mydom?: Partial<MydomSettings>;
+    internet?: Partial<InternetSettings>;
+  };
 };
+
+const DEFAULT_MYDOM: MydomSettings = {
+  account: '',
+  phone: '',
+  token: '',
+  autoSync: true,
+  hasToken: false,
+  tokenFromEnv: false,
+};
+
+const DEFAULT_INTERNET: InternetSettings = {
+  providerId: 'homeline',
+  providerName: 'Homeline (Хоумлайн)',
+  account: '',
+  plan: 'Стандарт (100 Мбит/с)',
+  tariff: '850.00',
+  billingDay: 1,
+  syncWithMydom: false,
+  autoGenerate: true,
+  liveMode: false,
+  password: '',
+  hasPassword: false,
+  credsFromEnv: false,
+};
+
+function mergeMydom(raw?: Partial<MydomSettings>): MydomSettings {
+  return { ...DEFAULT_MYDOM, ...(raw || {}), token: '', clearToken: false };
+}
+
+function mergeInternet(raw?: Partial<InternetSettings>): InternetSettings {
+  return {
+    ...DEFAULT_INTERNET,
+    ...(raw || {}),
+    billingDay: Number(raw?.billingDay) || 1,
+    password: '',
+    clearPassword: false,
+  };
+}
 
 function extractSavedValues(
   readings: Reading[],
@@ -38,30 +102,46 @@ function extractSavedValues(
 }
 
 export function useDashboardController({
+  activeView,
   authenticated,
+  initialDemo,
   locale,
   initialPeriod,
   initialState,
 }: {
+  activeView: DashboardView;
   authenticated: boolean;
+  initialDemo: boolean;
   locale: Locale;
   initialPeriod: string;
   initialState: InitialDashboardState | null;
 }) {
-  const [view, setView] = useState<DashboardView>('readings');
-  const [period, setPeriod] = useState(initialPeriod);
-  const [accounts, setAccounts] = useState<Account[]>(initialState?.accounts ?? []);
-  const [readings, setReadings] = useState<Reading[]>(initialState?.readings ?? []);
-  const [receipts, setReceipts] = useState<Receipt[]>(initialState?.receipts ?? []);
+  const router = useRouter();
+  const pathname = usePathname();
+  const initialDemoSnap = initialDemo ? createDemoSnapshot() : null;
+
+  const [period, setPeriod] = useState(initialDemoSnap?.period ?? initialPeriod);
+  const [accounts, setAccounts] = useState<Account[]>(
+    initialDemoSnap?.accounts ?? initialState?.accounts ?? [],
+  );
+  const [readings, setReadings] = useState<Reading[]>(
+    initialDemoSnap?.readings ?? initialState?.readings ?? [],
+  );
+  const [receipts, setReceipts] = useState<Receipt[]>(
+    initialDemoSnap?.receipts ?? initialState?.receipts ?? [],
+  );
   const [editingReceipt, setEditingReceipt] = useState<Receipt | null | 'new'>(null);
   const [viewingReceipt, setViewingReceipt] = useState<Receipt | null>(null);
   const [paymentReceipt, setPaymentReceipt] = useState<Receipt | null>(null);
   const [receiptFilter, setReceiptFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
   const [values, setValues] = useState<Record<string, Record<string, string>>>(() =>
-    extractSavedValues(initialState?.readings ?? [], initialPeriod),
+    extractSavedValues(
+      initialDemoSnap?.readings ?? initialState?.readings ?? [],
+      initialDemoSnap?.period ?? initialPeriod,
+    ),
   );
   const [editing, setEditing] = useState<ProviderId | null>(null);
-  const [demo, setDemo] = useState(false);
+  const [demo, setDemo] = useState(initialDemo);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -70,23 +150,20 @@ export function useDashboardController({
   const [filter, setFilter] = useState('all');
   const [syncingMydom, setSyncingMydom] = useState(false);
   const [mydomModalOpen, setMydomModalOpen] = useState(false);
-  const [mydomSettings, setMydomSettings] = useState<MydomSettings>({
-    account: '',
-    phone: '',
-    token: '',
-    autoSync: true,
-  });
+  const [mydomSettings, setMydomSettings] = useState<MydomSettings>(() =>
+    mergeMydom(initialState?.integrations?.mydom),
+  );
   const [internetModalOpen, setInternetModalOpen] = useState(false);
-  const [internetSettings, setInternetSettings] = useState<InternetSettings>({
-    providerId: 'homeline',
-    providerName: 'Homeline (Хоумлайн)',
-    account: 'FOO-10001',
-    plan: 'Стандарт (100 Мбит/с)',
-    tariff: '850.00',
-    syncWithMydom: true,
-  });
+  const [internetSettings, setInternetSettings] = useState<InternetSettings>(() =>
+    mergeInternet(
+      initialDemo
+        ? { account: 'FOO-10001', plan: 'Стандарт (100 Мбит/с)', tariff: '850.00' }
+        : initialState?.integrations?.internet,
+    ),
+  );
   const [channelsModalOpen, setChannelsModalOpen] = useState(false);
   const [checkingChannels, setCheckingChannels] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
   const [channelsData, setChannelsData] = useState<ChannelsCheckData | null>(null);
 
   const activeReadings = readings.filter((r) => r.period === period);
@@ -104,14 +181,17 @@ export function useDashboardController({
     setAccounts(d.accounts);
     setReadings(d.readings);
     setReceipts(d.receipts || []);
+    if (d.integrations) {
+      if (d.integrations.mydom) setMydomSettings(mergeMydom(d.integrations.mydom));
+      if (d.integrations.internet) setInternetSettings(mergeInternet(d.integrations.internet));
+    }
   }
 
-  // Only fetch on mount if SSR could not hydrate initialState (fallback).
   useEffect(() => {
-    if (authenticated && initialState === null) {
+    if (authenticated && !demo && initialState === null) {
       reload().catch((e) => setNotice(e.message));
     }
-  }, [authenticated, initialState]);
+  }, [authenticated, demo, initialState]);
 
   const loadedPeriod = useRef(period);
   useEffect(() => {
@@ -141,14 +221,16 @@ export function useDashboardController({
         ? 'Demo mode: synthetic foo/bar data loaded, provider submissions disabled.'
         : 'Пример: данные вымышленные, запросы поставщикам отключены.',
     );
+    router.replace(`${pathname}?demo=1`);
   }
 
   async function exitDemo() {
     setDemo(false);
-    setAccounts([]);
-    setReadings([]);
-    setReceipts([]);
+    setAccounts(initialState?.accounts ?? []);
+    setReadings(initialState?.readings ?? []);
+    setReceipts(initialState?.receipts ?? []);
     setValues({});
+    router.replace(pathname);
     if (authenticated) {
       try {
         await reload();
@@ -227,12 +309,131 @@ export function useDashboardController({
     }
   }
 
+  async function saveMydomSettings() {
+    if (demo) {
+      setNotice('Настройки «Мой дом» обновлены (демо-режим).');
+      return;
+    }
+    if (!authenticated) {
+      throw new Error('Войдите, чтобы сохранить настройки в базе данных.');
+    }
+    const res = await api('integrations', {
+      kind: 'mydom',
+      config: {
+        account: mydomSettings.account,
+        phone: mydomSettings.phone,
+        token: mydomSettings.token,
+        autoSync: mydomSettings.autoSync,
+        clearToken: Boolean(mydomSettings.clearToken),
+      },
+    });
+    if (res?.config) {
+      setMydomSettings(mergeMydom(res.config));
+    }
+    setNotice('Настройки «Мой дом» сохранены в PostgreSQL.');
+  }
+
+  async function saveInternetSettings() {
+    if (demo) {
+      setNotice('Параметры интернета обновлены (демо-режим).');
+      return;
+    }
+    if (!authenticated) {
+      throw new Error('Войдите, чтобы сохранить договор в базе данных.');
+    }
+    const res = await api('integrations', {
+      kind: 'internet',
+      config: {
+        providerId: internetSettings.providerId,
+        providerName: internetSettings.providerName,
+        account: internetSettings.account,
+        plan: internetSettings.plan,
+        tariff: internetSettings.tariff,
+        billingDay: internetSettings.billingDay,
+        syncWithMydom: internetSettings.syncWithMydom,
+        autoGenerate: internetSettings.autoGenerate,
+        liveMode: internetSettings.liveMode,
+        password: internetSettings.password || '',
+        clearPassword: Boolean(internetSettings.clearPassword),
+      },
+    });
+    if (res?.config) {
+      setInternetSettings(mergeInternet(res.config));
+    }
+    setNotice(`Договор ${internetSettings.providerName} сохранён в PostgreSQL.`);
+  }
+
+  async function importReceiptPdf(fileName: string, fileData: string) {
+    if (demo) {
+      setNotice('В демо-режиме PDF не сохраняется на сервер. Войдите в личный кабинет.');
+      return;
+    }
+    if (!authenticated) {
+      throw new Error('Войдите, чтобы импортировать PDF в архив.');
+    }
+    const res = await api('receipts/parse-pdf', {
+      fileName,
+      fileData,
+      period,
+      save: true,
+    });
+    await reload();
+    if (res?.kind === 'payment_receipt') {
+      setNotice(res.message || 'Чек оплаты обработан.');
+    } else if (res?.receipts?.length > 1) {
+      const summary = res.receipts
+        .map((r: Receipt) => `${r.title.split('·')[0].trim()}: ${r.amount} сом`)
+        .join(' · ');
+      setNotice(`PDF распознан (${res.receipts.length} квитанции): ${summary}.`);
+    } else if (res?.receipt) {
+      setNotice(`PDF распознан: ${res.receipt.title} — ${res.receipt.amount} сом.`);
+    } else {
+      setNotice(res?.message || 'PDF импортирован.');
+    }
+  }
+
+  async function reconcilePayments() {
+    if (demo) {
+      setReconciling(true);
+      setTimeout(() => {
+        setReconciling(false);
+        setNotice('Сверка оплат выполнена (демо-режим).');
+      }, 450);
+      return;
+    }
+    if (!authenticated) {
+      setNotice('Войдите, чтобы сверять оплаты.');
+      return;
+    }
+    setReconciling(true);
+    try {
+      const res = await api('receipts/reconcile', { period });
+      await reload();
+      setNotice(res?.message || 'Сверка оплат завершена.');
+    } catch (e: unknown) {
+      setNotice(e instanceof Error ? e.message : 'Ошибка сверки оплат.');
+    } finally {
+      setReconciling(false);
+    }
+  }
+
+  async function parseReceiptPdfDraft(fileName: string, fileData: string) {
+    if (demo || !authenticated) return null;
+    const res = await api('receipts/parse-pdf', {
+      fileName,
+      fileData,
+      period,
+      save: false,
+    });
+    return res?.parsed || null;
+  }
+
   async function syncAllReceipts() {
     if (demo) {
       setSyncingMydom(true);
       setTimeout(() => {
         setSyncingMydom(false);
-        setNotice('Квитанции Мэрии и НЭСК синхронизированы (демо-режим).');
+        setNotice('Синхронизация Теплосети, Интернета и «Мой дом» выполнена (демо-режим).');
       }, 500);
       return;
     }
@@ -240,21 +441,13 @@ export function useDashboardController({
     try {
       const res = await api('receipts/sync', {
         category: 'all',
-        account: mydomSettings.account || '0000',
+        account: mydomSettings.account,
+        token: mydomSettings.token,
         period,
       });
-      if (res?.receipts && res.receipts.length > 0) {
-        setReceipts((prev) => {
-          const map = new Map(prev.map((r) => [r.id, r]));
-          for (const item of res.receipts) map.set(item.id, item);
-          return Array.from(map.values());
-        });
-        setNotice(
-          `Синхронизировано квитанций: ${res.receipts.length} за ${monthLabel(period, locale)} (Мэрия и НЭСК).`,
-        );
-      } else if (res?.receipt) {
-        setReceipts((prev) => [res.receipt, ...prev.filter((r) => r.id !== res.receipt.id)]);
-        setNotice(`Квитанция за ${monthLabel(period, locale)} синхронизирована.`);
+      await reload();
+      if (res?.message) {
+        setNotice(res.message);
       }
     } catch (e: unknown) {
       setNotice(e instanceof Error ? e.message : 'Ошибка синхронизации квитанций.');
@@ -277,32 +470,30 @@ export function useDashboardController({
       setNotice('Войдите, чтобы синхронизировать квитанции.');
       return;
     }
+    if (!mydomSettings.hasToken && mydomSettings.token.trim().length <= 10) {
+      setMydomModalOpen(true);
+      setNotice(
+        'Загрузите PDF квитанцию в 1 клик или укажите Bearer-токен в настройках «Мой дом».',
+      );
+      return;
+    }
     setSyncingMydom(true);
     try {
+      await saveMydomSettings();
       const res = await api('receipts/sync', {
+        category: 'mydom',
         account: mydomSettings.account,
         phone: mydomSettings.phone,
         token: mydomSettings.token,
         period,
       });
-      if (res?.receipt) {
-        setReceipts((prev) => {
-          const others = prev.filter(
-            (r) =>
-              r.id !== res.receipt.id &&
-              !(
-                r.period === res.receipt.period &&
-                r.category === res.receipt.category &&
-                r.account === res.receipt.account
-              ),
-          );
-          return [res.receipt, ...others];
-        });
-        setNotice(
-          `Квитанция «Мой дом» за ${monthLabel(period, locale)} успешно загружена (${res.receipt.amount} сом).`,
-        );
-        if (mydomModalOpen) setMydomModalOpen(false);
-      }
+      await reload();
+      setNotice(
+        res?.receipt
+          ? `Квитанция «Мой дом» за ${monthLabel(period, locale)} загружена (${res.receipt.amount} сом).`
+          : res?.message || 'Синхронизация завершена.',
+      );
+      if (mydomModalOpen) setMydomModalOpen(false);
     } catch (e: unknown) {
       setNotice(e instanceof Error ? e.message : 'Ошибка синхронизации с «Мой дом».');
     } finally {
@@ -311,16 +502,30 @@ export function useDashboardController({
   }
 
   async function createInternetReceipt() {
+    if (!demo && authenticated) {
+      await saveInternetSettings();
+      const res = await api('receipts/sync', {
+        category: 'internet',
+        period,
+        live: false,
+      });
+      await reload();
+      setNotice(
+        res?.message || `Квитанция за интернет (${internetSettings.providerName}) сохранена.`,
+      );
+      return;
+    }
+    const dayStr = String(internetSettings.billingDay || 1).padStart(2, '0');
     const r: Receipt = {
       id: `internet_${period}_${internetSettings.providerId}`,
       period,
       category: 'internet',
       title: `Интернет ${internetSettings.providerName} · ${internetSettings.plan}`,
-      account: internetSettings.account,
+      account: internetSettings.account || internetSettings.providerId,
       amount: internetSettings.tariff,
       paidAmount: '0.00',
       status: 'unpaid',
-      dueDate: `${period}-01`,
+      dueDate: `${period}-${dayStr}`,
       paidDate: '',
       items: [
         {
@@ -334,10 +539,64 @@ export function useDashboardController({
       ],
       fileName: '',
       fileData: '',
-      notes: `Провайдер ${internetSettings.providerName}. Абонентский счёт: ${internetSettings.account}. Оплата до 1-го числа месяца.`,
+      notes: `Регулярный счёт ${internetSettings.providerName} (день списания: ${internetSettings.billingDay || 1}).`,
     };
     await saveReceipt(r);
     setNotice(`Квитанция за интернет (${internetSettings.providerName}) добавлена.`);
+  }
+
+  async function quickMarkInternetPaid() {
+    const dayStr = String(internetSettings.billingDay || 1).padStart(2, '0');
+    const today = new Date().toISOString().slice(0, 10);
+    const tariff =
+      internetSettings.tariff && Number(internetSettings.tariff) > 0
+        ? internetSettings.tariff
+        : '1800.00';
+    const r: Receipt = {
+      id: `internet_${period}_${internetSettings.providerId}`,
+      period,
+      category: 'internet',
+      title: `Интернет ${internetSettings.providerName} · ${internetSettings.plan}`,
+      account: internetSettings.account || internetSettings.providerId,
+      amount: tariff,
+      paidAmount: tariff,
+      status: 'paid',
+      dueDate: `${period}-${dayStr}`,
+      paidDate: today,
+      paymentMethod: 'О!Деньги / Онлайн',
+      items: [
+        {
+          id: 'isp_monthly',
+          name: `Абонентская плата ${internetSettings.providerName} (${internetSettings.plan})`,
+          amount: tariff,
+          unit: 'мес.',
+          volume: '1',
+          tariff,
+        },
+      ],
+      fileName: '',
+      fileData: '',
+      notes: `Интернет ${internetSettings.providerName} отмечен оплаченным за ${monthLabel(period, locale)}.`,
+    };
+    await saveReceipt(r);
+    setNotice(
+      `Интернет (${internetSettings.providerName}) отмечен как оплаченный за ${monthLabel(period, locale)}.`,
+    );
+  }
+
+  async function syncInternetLive() {
+    if (demo) {
+      setNotice('Живой опрос billing.homeline.kg отключён в демо-режиме.');
+      return;
+    }
+    await saveInternetSettings();
+    const res = await api('receipts/sync', {
+      category: 'internet',
+      period,
+      live: true,
+    });
+    await reload();
+    setNotice(res?.homeline?.detail || res?.message || 'Баланс Homeline обновлён.');
   }
 
   async function saveAccount(a: Account) {
@@ -492,9 +751,9 @@ export function useDashboardController({
     window.location.assign('/login');
   }
 
+  const hrefFor = (v: DashboardView) => `${VIEW_PATHS[v]}${demo ? '?demo=1' : ''}`;
+
   return {
-    view,
-    setView,
     period,
     setPeriod,
     accounts,
@@ -505,6 +764,7 @@ export function useDashboardController({
     unpaidCount,
     receiptFilter,
     setReceiptFilter,
+    receipts,
     values,
     setMeterValue: (provider: ProviderId, meterId: string, val: string) =>
       setValues((v) => ({ ...v, [provider]: { ...v[provider], [meterId]: val } })),
@@ -519,6 +779,9 @@ export function useDashboardController({
     demo,
     enterDemo,
     exitDemo,
+    hrefFor,
+    navigateView: (v: DashboardView) =>
+      router.push(hrefFor(v), { transitionTypes: transitionTypesFor(activeView, v) }),
     busy,
     notice,
     setNotice,
@@ -541,6 +804,7 @@ export function useDashboardController({
     channelsModalOpen,
     setChannelsModalOpen,
     checkingChannels,
+    reconciling,
     channelsData,
     saveAccount,
     saveCard,
@@ -552,9 +816,16 @@ export function useDashboardController({
     deleteReceipt,
     saveReceiptPayment,
     checkOpenChannels,
+    reconcilePayments,
     syncAllReceipts,
     syncMydom,
+    saveMydomSettings,
+    saveInternetSettings,
     createInternetReceipt,
+    quickMarkInternetPaid,
+    syncInternetLive,
+    importReceiptPdf,
+    parseReceiptPdfDraft,
     logout,
   };
 }

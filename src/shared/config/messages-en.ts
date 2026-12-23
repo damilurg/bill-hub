@@ -34,6 +34,7 @@ export const messagesEn: Messages = {
     receipts: 'Receipts',
     history: 'History',
     connections: 'Connections',
+    profile: 'Profile',
   },
   actions: {
     signIn: 'Sign in',
@@ -61,6 +62,8 @@ export const messagesEn: Messages = {
     historySub: 'Your drafts, provider responses, and confirmed meter readings.',
     connectionsTitle: 'A dedicated place for every account.',
     connectionsSub: 'Configure utility accounts and check how each provider accepts readings.',
+    profileTitle: 'Cabinet profile.',
+    profileSub: 'Household summary, connected utilities, JSON backups, and security posture.',
   },
   login: {
     title: 'Your Home Cabinet',

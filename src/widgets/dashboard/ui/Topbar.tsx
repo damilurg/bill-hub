@@ -1,33 +1,41 @@
 'use client';
 
 import { useTransition } from 'react';
-import { House, LockKeyhole } from 'lucide-react';
+import Link from 'next/link';
+import { ChevronRight, House, LockKeyhole } from 'lucide-react';
 import type { Locale, Messages } from '@/shared/config';
-import type { DashboardView } from '../model/useDashboardController';
+import { transitionTypesFor, type DashboardView } from '../model/useDashboardController';
 
 export function Topbar({
   view,
   authenticated,
+  demo,
+  owner,
   locale,
   messages,
+  profileHref,
   onSwitchLocale,
   onLogout,
-  onOpenConnections,
 }: {
   view: DashboardView;
   authenticated: boolean;
+  demo: boolean;
+  owner: string | null;
   locale: Locale;
   messages: Messages;
+  profileHref: string;
   onSwitchLocale: (next: Locale) => Promise<void>;
   onLogout: () => Promise<void>;
-  onOpenConnections: () => void;
 }) {
   const [switching, startTransition] = useTransition();
+  const monogram = (demo ? 'Д' : owner ? owner.slice(0, 1) : 'Д').toUpperCase();
+  const profileLabel = demo ? 'Demo' : owner || messages.brand.homeTitle;
+  const profileSub = demo ? 'Демо' : authenticated ? messages.nav.profile : messages.actions.signIn;
 
   return (
     <header className="topbar">
       <nav className="breadcrumb" aria-label={messages.a11y.breadcrumbLabel}>
-        <House size={16} aria-hidden="true" />
+        <House size={15} aria-hidden="true" />
         <span>{messages.brand.homeTitle}</span>
         <span aria-hidden="true">/</span>
         <strong aria-current="page">{messages.nav[view]}</strong>
@@ -59,14 +67,23 @@ export function Topbar({
             {messages.actions.signOut}
           </button>
         )}
-        <button
-          type="button"
-          className="avatar"
+        <Link
+          href={profileHref}
+          transitionTypes={transitionTypesFor(view, 'profile')}
+          className={'profile_trigger' + (view === 'profile' ? ' active' : '')}
           aria-label={messages.a11y.accountSettings}
-          onClick={onOpenConnections}
+          aria-current={view === 'profile' ? 'page' : undefined}
         >
-          Д
-        </button>
+          <span className="avatar" aria-hidden="true">
+            {monogram}
+            <i className={'avatar_dot' + (authenticated && !demo ? ' live' : '')} />
+          </span>
+          <span className="profile_trigger_text">
+            <strong>{profileLabel}</strong>
+            <small>{profileSub}</small>
+          </span>
+          <ChevronRight size={14} className="profile_trigger_chev" aria-hidden="true" />
+        </Link>
       </div>
     </header>
   );

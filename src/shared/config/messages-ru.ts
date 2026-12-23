@@ -34,6 +34,7 @@ export const messagesRu: Messages = {
     receipts: 'Квитанции',
     history: 'История',
     connections: 'Подключения',
+    profile: 'Профиль',
   },
   actions: {
     signIn: 'Войти',
@@ -62,6 +63,8 @@ export const messagesRu: Messages = {
     historySub: 'Ваши черновики, ответы поставщиков и сохранённые показания.',
     connectionsTitle: 'Каждому счёту — своё место.',
     connectionsSub: 'Добавьте лицевые счета и проверьте, как передаются показания.',
+    profileTitle: 'Профиль кабинета.',
+    profileSub: 'Домохозяйство, подключённые службы, резервная копия и параметры безопасности.',
   },
   login: {
     title: 'Ваш домашний кабинет',

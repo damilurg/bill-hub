@@ -41,16 +41,16 @@ export function ReviewSubmitModal({
   return (
     <Modal
       title="Проверка перед отправкой"
+      subtitle={`${monthLabel(period)} · ${
+        demo
+          ? 'Режим примера. Отправка отключена.'
+          : 'Сверьте лицевые счета и значения со счётчиками.'
+      }`}
+      size="md"
       onClose={() => {
         if (busy !== 'send') onClose();
       }}
     >
-      <p className="modal_subtitle">
-        {monthLabel(period)} ·{' '}
-        {demo
-          ? 'Режим примера. Отправка отключена.'
-          : 'Сверьте лицевые счета и значения со счётчиками.'}
-      </p>
       {!activeReadings.length ? (
         <div className="inline_note">
           <Info size={18} />

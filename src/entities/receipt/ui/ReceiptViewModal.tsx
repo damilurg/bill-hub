@@ -13,8 +13,8 @@ import {
   Settings2,
   Trash2,
 } from 'lucide-react';
-import { receiptCategories, type Receipt } from '@/shared/lib';
-import { Modal } from '@/shared/ui';
+import { formatSom, receiptCategories, type Receipt } from '@/shared/lib';
+import { detectProviderBadgeKind, Modal, ProviderBadge } from '@/shared/ui';
 import { downloadReceiptDoc, printReceiptDoc } from '../lib/actions';
 
 export function ReceiptViewModal({
@@ -36,7 +36,13 @@ export function ReceiptViewModal({
   const hasPdf = receipt.fileData && receipt.fileData.startsWith('data:application/pdf');
 
   return (
-    <Modal title={receipt.title} onClose={onClose}>
+    <Modal
+      title={receipt.title}
+      subtitle={`${cat.name} · Период ${receipt.period}${receipt.account ? ` · Л/с ${receipt.account}` : ''}`}
+      icon={<FileText size={18} />}
+      size="lg"
+      onClose={onClose}
+    >
       <div className="receipt_view_modal">
         <div className="receipt_view_topbar">
           <span
@@ -148,18 +154,28 @@ export function ReceiptViewModal({
           </div>
 
           <div className="receipt_doc_grid">
-            <button
-              type="button"
-              className={'receipt_doc_btn ' + (!isPaid ? 'primary_doc' : '')}
-              onClick={() => downloadReceiptDoc(receipt, 'bill')}
-              title="Скачать входящий счёт на оплату (оригинальный PDF или SVG с QR-кодом)"
-            >
-              <FileText size={20} />
-              <div className="receipt_doc_btn_text">
-                <strong>Скачать счёт на оплату</strong>
-                <small>{hasPdf ? 'Оригинальный PDF документ' : 'Квитанция с ELQR кодом'}</small>
+            {isPaid ? (
+              <div className="receipt_doc_locked" role="status">
+                <CheckCircle2 size={20} aria-hidden="true" />
+                <div className="receipt_doc_btn_text">
+                  <strong>ELQR-счёт заблокирован</strong>
+                  <small>Счёт уже оплачен — повторная оплата по QR не требуется</small>
+                </div>
               </div>
-            </button>
+            ) : (
+              <button
+                type="button"
+                className="receipt_doc_btn primary_doc"
+                onClick={() => downloadReceiptDoc(receipt, 'bill')}
+                title="Скачать входящий счёт на оплату (оригинальный PDF или SVG с QR-кодом)"
+              >
+                <FileText size={20} />
+                <div className="receipt_doc_btn_text">
+                  <strong>Скачать счёт на оплату</strong>
+                  <small>{hasPdf ? 'Оригинальный PDF документ' : 'Квитанция с ELQR кодом'}</small>
+                </div>
+              </button>
+            )}
 
             <button
               type="button"
@@ -174,6 +190,19 @@ export function ReceiptViewModal({
               </div>
             </button>
           </div>
+          {receipt.paidFileData && (
+            <div className="attached_bank_receipt_bar">
+              <FileText size={15} aria-hidden="true" />
+              <span>Прикреплённый банковский чек: {receipt.paidFileName || 'чек_оплаты.pdf'}</span>
+              <a
+                href={receipt.paidFileData}
+                download={receipt.paidFileName || 'payment_receipt.pdf'}
+                className="secondary_button small_btn"
+              >
+                <Download size={13} /> Скачать чек
+              </a>
+            </div>
+          )}
         </div>
 
         {receipt.dueDate && (
@@ -216,27 +245,28 @@ export function ReceiptViewModal({
 
         {receipt.items && receipt.items.length > 0 && (
           <div className="receipt_view_items">
-            <h4>Расшифровка начислений</h4>
-            <table className="receipt_table">
-              <thead>
-                <tr>
-                  <th>Услуга / Статья</th>
-                  <th>Объём</th>
-                  <th>Тариф</th>
-                  <th style={{ textAlign: 'right' }}>Сумма</th>
-                </tr>
-              </thead>
-              <tbody>
-                {receipt.items.map((it, idx) => (
-                  <tr key={it.id || idx}>
-                    <td>{it.name}</td>
-                    <td>{it.volume ? `${it.volume} ${it.unit || ''}` : '—'}</td>
-                    <td>{it.tariff ? `${it.tariff} сом` : '—'}</td>
-                    <td style={{ textAlign: 'right', fontWeight: 600 }}>{it.amount} сом</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="mydom_modal_sheet_header">
+              <h4>Общая сумма:</h4>
+              <strong>{formatSom(receipt.amount)} сом</strong>
+            </div>
+            <ul className="mydom_modal_breakdown_list">
+              {receipt.items.map((it, idx) => (
+                <li key={it.id || idx} className="mydom_modal_breakdown_row">
+                  <ProviderBadge kind={detectProviderBadgeKind(it.name)} size={34} />
+                  <div className="mydom_modal_breakdown_info">
+                    <strong>{it.name}</strong>
+                    {(it.volume || it.tariff) && (
+                      <small>
+                        {it.volume ? `${it.volume} ${it.unit || ''}` : ''}
+                        {it.volume && it.tariff ? ' · ' : ''}
+                        {it.tariff ? `тариф ${it.tariff} сом` : ''}
+                      </small>
+                    )}
+                  </div>
+                  <strong className="mydom_modal_breakdown_amt">{formatSom(it.amount)} сом</strong>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 

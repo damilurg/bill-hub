@@ -6,6 +6,8 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  Clock,
+  Hand,
   History,
   Info,
   Link2,
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   isReadingEditable,
+  monthLabel,
   PROVIDERS,
   providers,
   STATUS_LABELS,
@@ -24,7 +27,15 @@ import {
   type ProviderId,
   type Reading,
 } from '@/shared/lib';
-import { effectivePrevious, EmptyMeterDial, MeterDial, providerIcons } from '@/entities/meter';
+import { ProviderBadge } from '@/shared/ui';
+import { effectivePrevious, EmptyMeterDial, MeterDial } from '@/entities/meter';
+
+const WINDOW_HINTS: Record<ProviderId, string> = {
+  water: 'Шлюз voda.link.kg',
+  heat: 'Окно: 20–25 числа',
+  gas: 'Окно: 10–31 числа',
+  electricity: 'АСКУЭ · Автоучёт',
+};
 
 export function ReadingsView({
   period,
@@ -32,6 +43,7 @@ export function ReadingsView({
   accounts,
   readings,
   activeReadings,
+  unpaidCount = 0,
   values,
   errors,
   busy,
@@ -40,12 +52,14 @@ export function ReadingsView({
   onPrepare,
   onEditAccount,
   onGoConnections,
+  onGoReceipts,
 }: {
   period: string;
   liveEnabled: boolean;
   accounts: Account[];
   readings: Reading[];
   activeReadings: Reading[];
+  unpaidCount?: number;
   values: Record<string, Record<string, string>>;
   errors: Record<string, string>;
   busy: string;
@@ -54,6 +68,7 @@ export function ReadingsView({
   onPrepare: () => Promise<void>;
   onEditAccount: (provider: ProviderId) => void;
   onGoConnections: () => void;
+  onGoReceipts?: () => void;
 }) {
   const saved = activeReadings.length;
   const confirmed = activeReadings.filter((r) => r.status === 'confirmed').length;
@@ -63,7 +78,7 @@ export function ReadingsView({
       <section className="overview" aria-label="Сводка">
         <div>
           <span className="stat_icon">
-            <Link2 size={18} />
+            <Link2 size={18} aria-hidden="true" />
           </span>
           <p>
             <strong>
@@ -75,7 +90,7 @@ export function ReadingsView({
         </div>
         <div>
           <span className="stat_icon">
-            <History size={18} />
+            <History size={18} aria-hidden="true" />
           </span>
           <p>
             <strong>
@@ -87,7 +102,7 @@ export function ReadingsView({
         </div>
         <div>
           <span className="stat_icon green">
-            <CheckCircle2 size={18} />
+            <CheckCircle2 size={18} aria-hidden="true" />
           </span>
           <p>
             <strong>
@@ -98,7 +113,7 @@ export function ReadingsView({
           </p>
         </div>
         <div className="overview_hint">
-          <ShieldCheck size={19} />
+          <ShieldCheck size={19} aria-hidden="true" />
           <span>
             Каждая отправка
             <br />с проверкой результата
@@ -112,23 +127,20 @@ export function ReadingsView({
             <h2>
               Ваши счётчики <span>04</span>
             </h2>
-            <button className="text_button" onClick={onGoConnections}>
-              <Settings2 size={15} /> Настроить
+            <button type="button" className="text_button" onClick={onGoConnections}>
+              <Settings2 size={15} aria-hidden="true" /> Настроить
             </button>
           </div>
           <div className="meter_grid">
             {PROVIDERS.map((p) => {
               const meta = providers[p];
-              const Icon = providerIcons[p];
               const a = accounts.find((acc) => acc.provider === p);
               const r = activeReadings.find((item) => item.provider === p);
               const locked = !isReadingEditable(r);
               return (
                 <article key={p} className={'meter_card ' + p}>
                   <div className="meter_card_header">
-                    <span className={'provider_icon ' + p}>
-                      <Icon size={23} strokeWidth={1.7} />
-                    </span>
+                    <ProviderBadge kind={p} size={42} />
                     <span
                       className={
                         'status_pill ' +
@@ -145,11 +157,12 @@ export function ReadingsView({
                     </span>
                     {a && (
                       <button
+                        type="button"
                         className="icon_button"
                         aria-label={'Настроить ' + meta.name}
                         onClick={() => onEditAccount(p)}
                       >
-                        <Settings2 size={16} />
+                        <Settings2 size={16} aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -158,7 +171,12 @@ export function ReadingsView({
                   {a ? (
                     <>
                       <div className="account_line">
-                        Лицевой счёт <span>••••{a.account.slice(-4)}</span>
+                        <span>
+                          Лицевой счёт <strong>••••{a.account.slice(-4)}</strong>
+                        </span>
+                        <span className="meter_window_chip">
+                          <Clock size={11} aria-hidden="true" /> {WINDOW_HINTS[p]}
+                        </span>
                       </div>
                       {a.meters.map((m) => (
                         <MeterDial
@@ -195,14 +213,15 @@ export function ReadingsView({
                         </span>
                         {!locked && (
                           <button
+                            type="button"
                             className="text_button"
                             disabled={Boolean(busy)}
                             onClick={() => onSaveCard(p)}
                           >
                             {busy === p ? (
-                              <LoaderCircle size={15} className="spin" />
+                              <LoaderCircle size={15} className="spin" aria-hidden="true" />
                             ) : (
-                              <Check size={15} />
+                              <Check size={15} aria-hidden="true" />
                             )}{' '}
                             Сохранить
                           </button>
@@ -220,8 +239,12 @@ export function ReadingsView({
                       <EmptyMeterDial provider={p} unit={meta.unit} />
                       <div className="meter_card_footer">
                         <span>Счёт не добавлен</span>
-                        <button className="text_button" onClick={() => onEditAccount(p)}>
-                          <Plus size={16} /> Добавить
+                        <button
+                          type="button"
+                          className="text_button"
+                          onClick={() => onEditAccount(p)}
+                        >
+                          <Plus size={16} aria-hidden="true" /> Добавить
                         </button>
                       </div>
                     </div>
@@ -233,33 +256,65 @@ export function ReadingsView({
           <div className="batch_bar">
             <div>
               <span className="batch_icon">
-                <Check size={18} />
+                <Check size={18} aria-hidden="true" />
               </span>
               <div>
                 <strong>Проверьте цифры — и готово</strong>
                 <p>
                   {liveEnabled
-                    ? 'Газ можно отправить здесь. Для остальных подготовим данные.'
+                    ? 'Все активные каналы можно отправить одним действием с проверкой ответа.'
                     : 'Сохраните показания и подготовьте данные для поставщиков.'}
                 </p>
               </div>
             </div>
             <button
+              type="button"
               className="primary_button"
               disabled={Boolean(busy) || !accounts.length}
               onClick={onPrepare}
             >
-              {busy === 'all' ? <LoaderCircle size={17} className="spin" /> : null} Проверить и
-              отправить <ArrowRight size={17} />
+              {busy === 'all' ? (
+                <LoaderCircle size={17} className="spin" aria-hidden="true" />
+              ) : null}{' '}
+              Проверить и отправить <ArrowRight size={17} aria-hidden="true" />
             </button>
           </div>
           <p className="bottom_note">
-            <LockKeyhole size={13} /> Сохранённый черновик не означает отправку. Ответ поставщика
-            появится отдельно.
+            <LockKeyhole size={13} aria-hidden="true" /> Сохранённый черновик не означает отправку.
+            Ответ поставщика появится отдельно.
           </p>
         </section>
 
         <aside className="right_rail">
+          {onGoReceipts && (
+            <button
+              type="button"
+              className={'rail_mydom_card ' + (unpaidCount > 0 ? 'has_due' : 'settled')}
+              onClick={onGoReceipts}
+            >
+              <div className="rail_mydom_head">
+                <ProviderBadge kind="mydom" size={30} />
+                <div>
+                  <strong>Мой дом · Квитанции</strong>
+                  <small>{monthLabel(period)}</small>
+                </div>
+                <ArrowUpRight size={15} className="rail_mydom_arrow" aria-hidden="true" />
+              </div>
+              <span className={'rail_mydom_pill ' + (unpaidCount > 0 ? 'due' : 'ok')}>
+                {unpaidCount > 0 ? (
+                  <>
+                    <Hand size={12} aria-hidden="true" /> К оплате: {unpaidCount}{' '}
+                    {unpaidCount === 1 ? 'счёт' : 'счёта'}
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 size={12} aria-hidden="true" /> Задолженностей нет
+                  </>
+                )}
+              </span>
+            </button>
+          )}
+
           <section className="month_card">
             <div className="rail_kicker">
               <span className="tiny_dot green" /> ЭТОТ МЕСЯЦ
@@ -287,7 +342,7 @@ export function ReadingsView({
                 return (
                   <div key={p}>
                     <span className={entry ? 'step_check done' : 'step_check'}>
-                      {entry ? <Check size={11} /> : null}
+                      {entry ? <Check size={11} aria-hidden="true" /> : null}
                     </span>
                     {providers[p].name}
                     <small>{entry ? STATUS_LABELS[entry.status] : '—'}</small>
@@ -298,7 +353,7 @@ export function ReadingsView({
           </section>
           <section className="deadline_card">
             <span className="calendar_icon">
-              <CalendarDays size={21} />
+              <CalendarDays size={21} aria-hidden="true" />
             </span>
             <h3>Когда передавать?</h3>
             <div>
@@ -307,15 +362,15 @@ export function ReadingsView({
             </div>
             <div>
               <span>Газ · рекомендация</span>
-              <strong>15–30 числа</strong>
+              <strong>10–31 числа</strong>
             </div>
             <p>Сроки воды уточняйте в своём кабинете. Для света проверьте, установлен ли АСКУЭ.</p>
-            <button className="text_button" onClick={onGoConnections}>
-              О подключениях <ArrowUpRight size={14} />
+            <button type="button" className="text_button" onClick={onGoConnections}>
+              О подключениях <ArrowUpRight size={14} aria-hidden="true" />
             </button>
           </section>
           <div className="small_tip">
-            <Info size={18} />
+            <Info size={18} aria-hidden="true" />
             <p>Горячая вода может понадобиться и теплосетям, и водоканалу — для учёта стоков.</p>
           </div>
         </aside>

@@ -36,6 +36,7 @@ export type Messages = {
     receipts: string;
     history: string;
     connections: string;
+    profile: string;
   };
   actions: {
     signIn: string;
@@ -63,6 +64,8 @@ export type Messages = {
     historySub: string;
     connectionsTitle: string;
     connectionsSub: string;
+    profileTitle: string;
+    profileSub: string;
   };
   login: {
     title: string;

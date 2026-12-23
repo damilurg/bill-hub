@@ -294,7 +294,7 @@ export const INTERNET_PROVIDERS: InternetProviderInfo[] = [
     name: 'Homeline (Хоумлайн)',
     company: 'ОсОО «Хоумлайн»',
     url: 'https://homeline.kg',
-    cabinetUrl: 'https://bill.homeline.kg',
+    cabinetUrl: 'https://billing.homeline.kg/',
     badge: 'Партнёр «Мой дом»',
     defaultTariff: '850.00',
     planName: 'Стандарт (100 Мбит/с)',

@@ -29,11 +29,25 @@ export function ReceiptModal({
   existing,
   defaultPeriod,
   onSave,
+  onParsePdf,
   onClose,
 }: {
   existing?: Receipt | null;
   defaultPeriod: string;
   onSave: (r: Receipt) => Promise<void>;
+  onParsePdf?: (
+    fileName: string,
+    fileData: string,
+  ) => Promise<{
+    category?: ReceiptCategory;
+    title?: string;
+    account?: string;
+    period?: string;
+    amount?: string;
+    dueDate?: string;
+    items?: ReceiptItem[];
+    notes?: string;
+  } | null>;
   onClose: () => void;
 }) {
   const [category, setCategory] = useState<ReceiptCategory>(existing?.category || 'mydom');
@@ -66,6 +80,7 @@ export function ReceiptModal({
   );
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [parsingPdf, setParsingPdf] = useState(false);
 
   function recalculateTotal(newItems: ReceiptItem[]) {
     const sum = newItems.reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
@@ -97,16 +112,31 @@ export function ReceiptModal({
     setError('');
     setFileName(file.name);
     const reader = new FileReader();
-    reader.onload = () => {
-      setFileData(typeof reader.result === 'string' ? reader.result : '');
+    reader.onload = async () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      setFileData(dataUrl);
+      if (onParsePdf && dataUrl.startsWith('data:application/pdf;base64,')) {
+        setParsingPdf(true);
+        try {
+          const parsed = await onParsePdf(file.name, dataUrl);
+          if (parsed) {
+            if (parsed.category) setCategory(parsed.category);
+            if (parsed.title) setTitle(parsed.title);
+            if (parsed.account) setAccount(parsed.account);
+            if (parsed.period) setPeriod(parsed.period);
+            if (parsed.dueDate) setDueDate(parsed.dueDate);
+            if (parsed.amount && parsed.amount !== '0.00') setAmount(parsed.amount);
+            if (parsed.items && parsed.items.length > 0) setItems(parsed.items);
+            if (parsed.notes) setNotes(parsed.notes);
+          }
+        } catch {
+          // Non-fatal: keep attached PDF even if auto-parsing fails.
+        } finally {
+          setParsingPdf(false);
+        }
+      }
     };
     reader.readAsDataURL(file);
-
-    if (file.name.includes('Квитанция') || file.name.includes('mydom')) {
-      if (category === 'mydom') {
-        setTitle('Единая квитанция · Мэрия г. Бишкек');
-      }
-    }
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -157,7 +187,13 @@ export function ReceiptModal({
   }
 
   return (
-    <Modal title={existing ? 'Редактировать квитанцию' : 'Добавить квитанцию'} onClose={onClose}>
+    <Modal
+      title={existing ? 'Редактировать квитанцию' : 'Добавить квитанцию'}
+      subtitle="Заполните реквизиты, статьи начислений или прикрепите скан / PDF"
+      icon={<FileText size={18} />}
+      size="lg"
+      onClose={onClose}
+    >
       <form onSubmit={handleSubmit} className="receipt_form">
         <div className="receipt_category_picker">
           <label className="form_label">Категория квитанции</label>
@@ -407,7 +443,12 @@ export function ReceiptModal({
               onChange={handleFileUpload}
             />
             <label htmlFor="receipt_file_input" className="secondary_button upload_label_btn">
-              <Upload size={15} /> {fileName ? 'Заменить файл' : 'Загрузить файл / скан'}
+              {parsingPdf ? <LoaderCircle size={15} className="spin" /> : <Upload size={15} />}{' '}
+              {parsingPdf
+                ? 'Распознаём PDF…'
+                : fileName
+                  ? 'Заменить файл'
+                  : 'Загрузить PDF / скан (автозаполнение)'}
             </label>
             {fileName && (
               <div className="attached_file_badge">

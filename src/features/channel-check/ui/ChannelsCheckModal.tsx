@@ -46,12 +46,14 @@ export function ChannelsCheckModal({
   if (!open) return null;
 
   return (
-    <Modal title="Сверка с открытыми каналами коммунальных служб" onClose={onClose}>
+    <Modal
+      title="Сверка с открытыми каналами"
+      subtitle="Опрос официальных API и шлюзов коммунальных служб г. Бишкек в реальном времени"
+      icon={<RefreshCw size={18} />}
+      size="md"
+      onClose={onClose}
+    >
       <div className="payment_modal_content">
-        <p style={{ margin: '0 0 12px 0', fontSize: '13px', color: '#475569' }}>
-          Опрос официальных открытых API и шлюзов коммунальных служб г. Бишкек в реальном времени:
-        </p>
-
         {loading ? (
           <div style={{ padding: '30px', textAlign: 'center', color: '#64748b' }}>
             <LoaderCircle size={28} className="spin" style={{ margin: '0 auto 12px' }} />

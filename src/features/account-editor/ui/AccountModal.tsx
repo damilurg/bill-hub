@@ -46,9 +46,13 @@ export function AccountModal({
   }
 
   return (
-    <Modal title={existing ? 'Настройки счёта' : 'Добавить лицевой счёт'} onClose={onClose}>
+    <Modal
+      title={existing ? 'Настройки счёта' : 'Добавить лицевой счёт'}
+      subtitle={providers[provider].company}
+      size="sm"
+      onClose={onClose}
+    >
       <form onSubmit={save}>
-        <p className="modal_subtitle">{providers[provider].company}</p>
         <label className="form_label" htmlFor="account_number">
           Лицевой счёт
         </label>
