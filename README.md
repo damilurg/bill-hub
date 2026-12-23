@@ -5,6 +5,10 @@
 
 Self-hosted personal dashboard for tracking and submitting utility meter readings (cold/hot water, gas, electricity) and storing receipts in Bishkek.
 
+![Bill Hub interactive demo: meter reading entry with live consumption delta, submission review modal, Moy Dom receipts, and fluid Next.js 16 View Transitions](docs/public/demo-flow.gif)
+
+_Recorded in built-in demo mode (`/?demo=1`) using synthetic `foo`/`bar` data — zero real accounts or personal details._
+
 | Layer            | Stack                                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------------------------------- |
 | Frontend & Build | Next.js 16.5 (Turbopack), React 19.3, TypeScript 7, Feature-Sliced Design (Steiger), Node.js 24 LTS, pnpm 10  |
@@ -20,8 +24,8 @@ It started with a very real everyday pain: fragmented, clunky municipal and stat
 
 - Utility accounts, monthly meter readings, history, JSON export, and built-in demo mode.
 - Strict input validation, preserved leading zeros, automatic previous-reading lookup from the last confirmed month.
-- Native Go proxy & 11 Go API routes: `Origin` checks, `HttpOnly; SameSite=Strict` cookies, `scrypt-v1` auth, atomic PostgreSQL submission claim (prevents double sends).
-- Receipt archive, SVG / printable A4 bill & paid-receipt generator, and public channel check.
+- Native Go proxy (Go 1.22+ `http.ServeMux` policy router) & 15 Go API routes: `Origin` checks, `HttpOnly; SameSite=Strict` cookies, `scrypt-v1` auth, atomic PostgreSQL transactions & double-submit protection.
+- Receipt archive, pure-Go PDF bill & payment receipt parser, Moy Dom unified breakdown & chronological feed, Homeline/Bishkekteploset reconciliation, SVG / printable A4 generator, and fluid React 19 / Next.js 16 View Transitions.
 
 Readings are entered manually; periods and provider submission windows use `Asia/Bishkek`.
 
