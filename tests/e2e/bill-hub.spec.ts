@@ -3,34 +3,49 @@ import { expect, test } from '@playwright/test';
 const E2E_PASSWORD = process.env.E2E_PASSWORD || 'e2e-disposable-test-password-123';
 
 test.describe('Bill Hub E2E', () => {
-  test('unauthenticated demo mode loads foo/bar data and navigates all sections', async ({
+  test('unauthenticated demo mode loads foo/bar data and navigates real Next.js routes', async ({
     page,
   }) => {
     await page.goto('/');
     await expect(page.getByText('Войдите, чтобы сохранять показания')).toBeVisible();
 
     await page.getByRole('button', { name: 'Посмотреть пример' }).first().click();
+    await expect(page).toHaveURL(/\?demo=1/);
     await expect(page.getByText(/Режим примера · вымышленные данные/)).toBeVisible();
 
     // Previous confirmed readings from last month are shown on dials
     await expect(page.getByText('было: 128 м³')).toBeVisible();
     await expect(page.getByText('было: 420 м³')).toBeVisible();
 
-    // Receipts tab
-    await page.getByRole('button', { name: /Квитанции/ }).click();
-    await expect(page.getByText('Единая квитанция · Мэрия г. Бишкек')).toBeVisible();
+    // Real Next.js route: /receipts
+    await page.getByRole('link', { name: /Квитанции/ }).click();
+    await expect(page).toHaveURL(/\/receipts\?demo=1/);
+    await expect(
+      page.getByRole('heading', { name: 'Единая квитанция · Мэрия г. Бишкек' }),
+    ).toBeVisible();
 
-    // Connections tab
-    await page.getByRole('button', { name: /Подключения/ }).click();
+    // Real Next.js route: /connections
+    await page.getByRole('link', { name: /Подключения/ }).click();
+    await expect(page).toHaveURL(/\/connections\?demo=1/);
     await expect(page.getByRole('heading', { name: 'Бишкекводоканал' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Мой дом (mydom.kg)' })).toBeVisible();
 
-    // History tab
-    await page.getByRole('button', { name: /История/ }).click();
+    // Real Next.js route: /history
+    await page.getByRole('link', { name: /История/ }).click();
+    await expect(page).toHaveURL(/\/history\?demo=1/);
     await expect(page.getByText('Журнал показаний')).toBeVisible();
+
+    // Real Next.js route: /profile
+    await page
+      .getByRole('link', { name: /Профиль/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/profile\?demo=1/);
+    await expect(page.getByText('Домохозяйство и лицевые счета')).toBeVisible();
 
     // Exit demo
     await page.getByRole('button', { name: 'Выйти из примера' }).first().click();
+    await expect(page).toHaveURL(/\/profile$/);
     await expect(page.getByText('Войдите, чтобы сохранять показания')).toBeVisible();
   });
 
@@ -66,8 +81,9 @@ test.describe('Bill Hub E2E', () => {
     await gasCard.getByRole('button', { name: /Сохранить/ }).click();
     await expect(gasCard.locator('.status_pill')).toHaveText('Черновик');
 
-    // Add Receipt & mark it paid
-    await page.getByRole('button', { name: /Квитанции/ }).click();
+    // Navigate to real /receipts route, add receipt & mark it paid
+    await page.getByRole('link', { name: /Квитанции/ }).click();
+    await expect(page).toHaveURL(/\/receipts$/);
     await page
       .getByRole('button', { name: /Добавить квитанцию/ })
       .first()
@@ -89,15 +105,19 @@ test.describe('Bill Hub E2E', () => {
     await expect(payDialog).toBeHidden();
     await expect(receiptCard.getByText('✓ Оплачено')).toBeVisible();
 
-    // Reload browser and confirm PostgreSQL persistence
+    // Reload browser directly on /receipts and confirm SSR PostgreSQL persistence
     await page.reload();
-    await expect(page.locator('article.meter_card.gas .status_pill')).toHaveText('Черновик');
-    await page.getByRole('button', { name: /Квитанции/ }).click();
+    await expect(page).toHaveURL(/\/receipts$/);
     await expect(
       page
         .locator('article.receipt_card', { hasText: 'Foo Квитанция E2E' })
         .getByText('✓ Оплачено'),
     ).toBeVisible();
+
+    // Navigate back to / and verify Gas reading persisted
+    await page.getByRole('link', { name: /Показания/ }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator('article.meter_card.gas .status_pill')).toHaveText('Черновик');
 
     // Logout
     await page.getByRole('button', { name: 'Выйти' }).click();
